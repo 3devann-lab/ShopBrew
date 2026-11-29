@@ -20,6 +20,9 @@ void bg_bottom_draw(void);
 // Draws the header bar and handles taps/shortcuts. Returns an HDR_* action.
 int header_bar(const char* title, bool back);
 
+// Centered card with a ticking spinner, a label and (when total > 0) a progress bar.
+void loading_card(const char* label, int done, int total);
+
 bool button(float x, float y, float w, float h, const char* label, int icon, u32 bg, u32 fg);
 bool icon_button(float cx, float cy, float r, int icon, u32 bg, u32 fg);
 

@@ -27,6 +27,8 @@ typedef struct {
 
 typedef enum { K_TICKETS, K_PENDING, K_EXTSAVE, K_SYSSAVE } Kind;
 
+typedef struct ItemJob ItemJob;
+
 typedef struct {
     Kind kind;
     Item* items;
@@ -35,15 +37,17 @@ typedef struct {
     bool loading;
     u32 token;
     char status[96];
+    ItemJob* job;  // in-flight listing (progress); cleared before it is freed
 } ItemScreen;
 
-typedef struct {
+struct ItemJob {
     u32 token;
     ItemScreen* s;
     Kind kind;
     Item* items;
     int count, cap;
-} ItemJob;
+    volatile int done, total;
+};
 
 static Item* push(ItemJob* j) {
     if (j->count == j->cap) {
@@ -88,7 +92,9 @@ static void work(void* arg) {
             u32 read = 0;
             if (ids && R_SUCCEEDED(AM_GetTicketList(&read, n, 0, ids))) {
                 qsort(ids, read, sizeof(u64), cmp_u64);
+                j->total = read;
                 for (u32 i = 0; i < read; i++) {
+                    j->done = i + 1;
                     Item* it = push(j);
                     if (!it) break;
                     it->id = ids[i];
@@ -112,7 +118,9 @@ static void work(void* arg) {
             u32 read = 0;
             if (ids && info && R_SUCCEEDED(AM_GetPendingTitleList(&read, ids, n, media[m]))) {
                 AM_GetPendingTitleInfo(read, media[m], ids, info);
+                j->total += read;
                 for (u32 i = 0; i < read; i++) {
+                    j->done++;
                     Item* it = push(j);
                     if (!it) break;
                     it->id = ids[i];
@@ -131,7 +139,9 @@ static void work(void* arg) {
             u32 n = 0;
             if (ids && R_SUCCEEDED(FSUSER_EnumerateExtSaveData(&n, 512 * 8, media[m], 8, media[m] == MEDIATYPE_NAND, (u8*)ids))) {
                 qsort(ids, n, sizeof(u64), cmp_u64);
+                j->total += n;
                 for (u32 i = 0; i < n; i++) {
+                    j->done++;
                     Item* it = push(j);
                     if (!it) break;
                     it->id = ids[i];
@@ -156,7 +166,9 @@ static void work(void* arg) {
         u32* ids = calloc(512, sizeof(u32));
         u32 n = 0;
         if (ids && R_SUCCEEDED(FSUSER_EnumerateSystemSaveData(&n, 512 * 4, ids))) {
+            j->total = n;
             for (u32 i = 0; i < n; i++) {
+                j->done = i + 1;
                 Item* it = push(j);
                 if (!it) break;
                 it->id = ids[i];
@@ -179,6 +191,7 @@ static void done(void* arg) {
     ItemJob* j = arg;
     if (alive_check(j->token)) {
         ItemScreen* s = j->s;
+        if (s->job == j) s->job = NULL;
         free_items(s->items, s->count);
         s->items = j->items;
         s->count = j->count;
@@ -198,6 +211,7 @@ static void reload(ItemScreen* s) {
     j->s = s;
     j->kind = s->kind;
     s->loading = true;
+    s->job = j;
     jobs_submit(work, done, j);
 }
 
@@ -450,7 +464,8 @@ static void draw_top(Screen* sc) {
 static void draw_bottom(Screen* sc) {
     ItemScreen* s = sc->data;
     bg_bottom_draw();
-    if (s->loading) draw_spinner(BOT_W / 2, 130, 12, g_theme.accent);
+    static const char* what[] = {"Reading tickets", "Reading pending titles", "Reading ext save data", "Reading system save data"};
+    if (s->loading) loading_card(what[s->kind], s->job ? s->job->done : 0, s->job ? s->job->total : 0);
     else listview_draw(&s->lv);
     draw_rect(0, SCR_H - FOOT, BOT_W, FOOT, g_theme.card);
     draw_rrect(8, SCR_H - FOOT + 3, 74, 20, 10, s->lv.multi ? g_theme.accent_light : g_theme.bg_stripe);

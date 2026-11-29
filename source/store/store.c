@@ -220,7 +220,7 @@ static void build_indexes(Catalog* cat) {
             if ((cat->entries[i].cat_mask & (1 << c)) && cat->by_cat[c]) cat->by_cat[c][cat->cat_count[c]++] = i;
     }
     cat->featured_count = 0;
-    for (int k = 0; k < cat->count && cat->featured_count < 8; k++) {
+    for (int k = 0; k < cat->count && cat->featured_count < 12; k++) {
         StoreEntry* e = &cat->entries[order[k]];
         if (e->is_3ds && e->download_count > 0 && e->description) cat->featured[cat->featured_count++] = order[k];
     }
