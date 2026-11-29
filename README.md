@@ -1,1 +1,188 @@
 # ShopBrew
+
+A homebrew app store **and** full title manager for the Nintendo 3DS, with a bright, bouncy shop-style UI, a real 3D HOME Menu banner and a live stereoscopic 3D shopping bag. It runs at 60 fps.
+
+| Home | App details | Manage hub | Files |
+|---|---|---|---|
+| ![Home](docs/screenshots/home.png) | ![Details](docs/screenshots/detail.png) | ![Manage](docs/screenshots/manage.png) | ![Files](docs/screenshots/files.png) |
+
+*(Screenshots from the Azahar emulator, using a cached Universal-DB.)*
+
+## Features
+
+**Store**
+- Browses [Universal-DB](https://db.universal-team.net) plus any UniStore repositories you add. You can add, remove and reorder repositories in Settings.
+- Rows for Games, Emulators, Utilities and Themes, with an auto-scrolling featured carousel. Search uses the system keyboard and has category filters.
+- Detail pages show the icon, a screenshot carousel, the description, version, size, author, license and release notes, plus a big Download button that fills up as it progresses.
+- *Installed* and *Update available* badges. Titles are matched by title ID through AM, installs made by ShopBrew are tracked, and `installed_files` are checked.
+- Runs full UniStore scripts: `downloadFile`, `downloadRelease`, `installCia`, `extractFile` (zip/7z/rar/tar via libarchive), `deleteFile`, `rmdir`, `mkdir`, `move`, `copy`, `promptMessage`, `skip` and `exit`.
+- No built-in sources for commercial games.
+
+**Title manager (FBI feature parity)**
+- **Files**: SD, CTR NAND, TWL NAND, TWL Photo and TWL Sound, plus any mounted save data. You can open, copy/paste, delete, rename, create folders and view info (size and date). Multi-select supports select all and batch install/delete/copy. Free space is shown.
+  - `.cia`: install, install and delete, CIA info (title ID, version, size, icon and name from the SMDH).
+  - `.tik`: install, install and delete, ticket info.
+  - `.3dsx`: icon and name; launch through the Homebrew Launcher (hb:ldr) when ShopBrew itself was started from it.
+  - *Install all CIAs* / *Install all tickets* in a folder.
+  - NAND is read-only unless **Advanced mode** is on, and turning it on shows a warning.
+- **Titles**: SD, NAND (system titles appear in Advanced mode) and the game card, including DS carts. Filter with X and sort by name, title ID or size with L/R. Actions: launch, info, browse save data, browse ext save data, import seed, export/import/delete secure value, delete title, delete title + ticket.
+- **Pending titles**: delete one or all.
+- **Tickets**: shows names where known and marks unused tickets. Delete, batch delete, *delete unused tickets*.
+- **Ext save data / System save data**: list, browse in the file explorer, delete (with confirmation).
+- **Remote install**: QR scanner (outer camera preview with a target overlay, decoded with quirc), install from URL (system keyboard, several URLs allowed), and **receive over network** on TCP port 5000 using FBI's protocol. FBI's `servefiles.py` and `sendurls.py` work unchanged.
+
+**Downloads**
+- One shared queue for store installs, URL/QR/network installs, local CIA/ticket installs and self-updates. Installs keep running while you browse.
+- Data flows from libcurl into a ring of 4 × 256 KB buffers, and a **separate writer thread** writes to the SD card or AM, so network and disk I/O overlap.
+- CIAs are **streamed straight into `AM_StartCiaInstall`** while downloading. A store script made of `downloadFile → installCia → deleteFile` becomes one streamed install with no temp file. Other downloads go to a temp file first, then install.
+- HTTP Range resume, 6 retries with exponential backoff, size checks and SHA-256 checks (self-updates use GitHub's asset digest), and keep-alive connection reuse. SOC gets a 1 MB buffer and sockets get a 256 KB receive buffer.
+- The queue screen shows per-item progress, KB/s and ETA, with pause, resume, cancel and retry.
+- **Sleep/HOME safe**: closing the lid or pressing HOME pauses transfers but keeps the AM install handle open; when you come back the download resumes with a Range request. Cancelling or quitting mid-install calls `AM_CancelCIAInstall`, so a half-written title is never committed.
+
+**Everything else**
+- Self-update: checks this repository's GitHub Releases, then downloads and installs the new `.cia` (or replaces the running `.3dsx`) through the queue.
+- Errors show the libctru result code plus a plain-English explanation. Every destructive action asks for confirmation.
+- Networking, JSON parsing, image decoding, file operations and installs all run on worker threads. The download/writer/audio threads use the New 3DS extra core when it's available.
+- Lazy icon/screenshot texture cache with LRU eviction and shimmer placeholders.
+- `make DEBUG=1` builds an FPS / CPU / GPU / memory overlay.
+
+## Install
+
+Download `ShopBrew.cia` (recommended: you get the 3D HOME Menu banner) or `ShopBrew.3dsx` from [Releases](https://github.com/3devann-lab/ShopBrew/releases).
+
+- **CIA**: install it with ShopBrew itself, FBI, or any CIA installer.
+- **3DSX**: copy it to `sdmc:/3ds/ShopBrew.3dsx` and start it from the Homebrew Launcher.
+
+Some title-manager features (NAND access, system saves, secure values) need the CIA build or Luma3DS service patches.
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Touch | Everything: tap tiles and buttons, swipe rows and lists (inertial scrolling) |
+| D-Pad / Circle Pad | Move the selection |
+| A | Select / open |
+| B | Back |
+| L / R | Switch category or tab (L: clear finished / select all, R: actions on some screens) |
+| X | Search (filter on the Titles screen) |
+| Y | Downloads |
+| SELECT | Multi-select mode in lists |
+| START | Settings |
+
+## Themes
+
+Put overrides in `sdmc:/3ds/ShopBrew/theme/`:
+
+```
+theme/
+  bgm.ogg          looping background music (Ogg Vorbis)
+  sfx/             move, click, select, back, pop, chime, error, toast (.wav, 16-bit PCM)
+  theme.json
+```
+
+`theme.json` (all keys optional, colours as `#RRGGBB` or `#RRGGBBAA`):
+
+```json
+{
+  "accent": "#FF8A00", "accent_dark": "#C76B00", "accent_light": "#FFC98A",
+  "header": "#FF8A00", "header_text": "#FFFFFF",
+  "bg_top": "#FFF7EE", "bg_top2": "#FFE0BD", "bg_bottom": "#F4F1EE", "bg_stripe": "#EBE6E1",
+  "card": "#FFFFFF", "card_border": "#E4DED8",
+  "text": "#3B3631", "text_dim": "#8E867E", "text_on_accent": "#FFFFFF",
+  "good": "#3DB24B", "warn": "#F2A900", "bad": "#E04848",
+  "radius": 12
+}
+```
+
+Only the original default theme ships. Its music, sounds and art are all generated by code in `tools/`. If you'd like the shop to sound like the 3DS-era eShop, drop your own copy of that music in as `theme/bgm.ogg`.
+
+## Remote / network install
+
+Open **Manage → Network**. The screen shows the console's IP; ShopBrew listens on port 5000. From a PC, using the scripts that ship with [FBI](https://github.com/Steveice10/FBI/tree/master/servefiles):
+
+```bash
+python servefiles.py 192.168.1.50 path/to/files_or_folder
+```
+
+```bash
+python sendurls.py 192.168.1.50 https://example.com/app.cia
+```
+
+The protocol is a big-endian `u32` length, then newline-separated URLs. ShopBrew answers with a single byte once every install from that request has finished, so `servefiles.py` keeps serving until the downloads are done.
+
+The **QR scanner** accepts codes containing one or more URLs (newline-separated).
+
+## Building
+
+The easiest way is the same container CI uses:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5 ./tools/ci_build.sh 1.0.0
+```
+
+That regenerates every asset from source and leaves `dist/ShopBrew.cia` and `dist/ShopBrew.3dsx`.
+
+Manually, with devkitARM (libctru, citro2d, citro3d, 3ds-curl, 3ds-mbedtls, 3ds-libarchive) installed:
+
+```bash
+pip install -r tools/requirements.txt   # Python 3.11+
+./tools/build_assets.sh                 # model, 3D banner, icon, sprites, audio, CA bundle
+make                                    # ShopBrew.3dsx
+make cia                                # ShopBrew.cia (needs build/assets/banner.bnr)
+make DEBUG=1                            # with the FPS/memory overlay
+```
+
+All external tools are pinned with SHA-256 checksums in `tools/versions.env`: makerom 0.18.4, bannertool 1.2.2, pycgfx (by commit) and the curl CA bundle.
+
+### CI and releases
+
+`.github/workflows/build.yml` builds every push and pull request in the pinned devkitARM container, regenerates all assets, and uploads the `.cia` and `.3dsx` as artifacts. Pushing a tag like `v1.2.0` also creates a GitHub Release with both files attached. The in-app updater installs from those releases.
+
+```bash
+git tag v1.0.0
+```
+
+```bash
+git push origin v1.0.0
+```
+
+## 3D banner pipeline
+
+Official 3DS titles use a CBMD banner that embeds an LZ11-compressed **CGFX** scene (model `COMMON`, skeletal animation `COMMON`) plus a BCWAV jingle. ShopBrew builds a real one from source on every build:
+
+1. `tools/model/bagmesh.py`: a procedural low-poly shopping bag (424 triangles: tapered body with an open top, two tube handles, extruded white stars) with a single 128×128 texture atlas.
+2. `tools/model/gen_bag.py` exports:
+   - `assets/models/bag.obj` / `bag.gltf`, the committed source model;
+   - `build/assets/banner.gltf`, the banner scene, framed for the HOME Menu banner camera (eye at (0, 1, 44.8), 30° vertical FOV). The bag rotates and bobs on a 4-second loop, and the "ShopBrew" title is an alpha-blended quad that sits in front of the bag for stereoscopic depth;
+   - `romfs/gfx3d/bag.bin` and `gfx/bagtex.png`, the same mesh and texture used by the in-app citro3d renderer.
+3. [pycgfx](https://github.com/skyfloogle/pycgfx) converts glTF → CGFX (`tools/banner/run_pycgfx.py` adds a small shim for Python 3.11).
+4. `tools/audio/gen_audio.py` synthesizes the jingle, and `bannertool makebanner -ci banner.cgfx -a jingle.wav` packages everything as `banner.bnr`.
+5. `makerom` puts the banner into the CIA.
+
+If the CGFX ever goes over the HOME Menu's 512 KB limit (or `FLAT_BANNER=1` is set), the script falls back to a flat 256×128 banner rendered from the same model by `tools/model/render.py`.
+
+The CBMD/CGFX output is checked structurally at build time. I haven't been able to look at it on a HOME Menu yet, because emulators need a system NAND dump to run the HOME Menu. If the banner looks wrong on hardware, `FLAT_BANNER=1 ./tools/build_assets.sh` produces the flat fallback.
+
+The 48×48 HOME icon (`assets/images/icon.png`) and every UI glyph are drawn by `tools/gfx/gen_images.py`.
+
+## Project layout
+
+```
+source/        main.c, ui/, screens/, store/, net/, fbi/, audio/, theme/, gfx3d/, util/, vendor/
+assets/        source model, generated icon and flat banner
+tools/         model, banner, gfx, audio generators; fetch/build scripts; versions.env
+romfs/         audio, 3D model, CA bundle (sprites are generated into romfs/gfx/)
+gfx/           tex3ds inputs (UI glyph atlas, bag texture)
+```
+
+## Credits
+
+- **[FBI](https://github.com/Steveice10/FBI)** by Steveice10 (MIT). ShopBrew's title-manager features follow FBI's use of libctru services (AM, FS, CAMU, secure values, seeds, the remote-install protocol); some small parts are adapted, including title-destination rules, CIA/ticket parsing and the hb:ldr / seed IPC calls.
+- **[Universal-Updater](https://github.com/Universal-Team/Universal-Updater)** and **[Universal-DB](https://db.universal-team.net)** by Universal-Team, for the UniStore format and catalogue.
+- **[pycgfx](https://github.com/skyfloogle/pycgfx)** by skyfloogle (MIT): glTF → CGFX conversion for the 3D banner.
+- [devkitPro](https://devkitpro.org): devkitARM, libctru, citro2d, citro3d and portlibs (libcurl, mbedTLS, libarchive, zlib…).
+- [bannertool](https://github.com/Epicpkmn11/bannertool) and [makerom](https://github.com/3DSGuy/Project_CTR).
+- [cJSON](https://github.com/DaveGamble/cJSON) (MIT), [quirc](https://github.com/dlbeer/quirc) (ISC), [stb_image / stb_vorbis](https://github.com/nothings/stb) (public domain).
+- All ShopBrew art, music and sound effects are original.
+
+ShopBrew is not affiliated with or endorsed by Nintendo.

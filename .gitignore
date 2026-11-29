@@ -7,3 +7,4 @@
 *.smdh
 *.map
 __pycache__/
+dist/

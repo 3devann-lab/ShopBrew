@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      # pinned devkitARM toolchain (libctru 2.7.0, citro2d 1.7.0, citro3d 1.7.1, curl 8.4.0)
+      image: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache build tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/tools
+            build/venv
+            ~/.cache/pip
+          key: tools-${{ hashFiles('tools/versions.env', 'tools/requirements.txt') }}
+
+      - name: Work out version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(grep -m1 '^VERSION_MAJOR' Makefile | awk '{print $3}').$(grep -m1 '^VERSION_MINOR' Makefile | awk '{print $3}').$(grep -m1 '^VERSION_MICRO' Makefile | awk '{print $3}')-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Regenerate assets (3D banner, icon, audio) and build .cia/.3dsx
+        shell: bash
+        run: ./tools/ci_build.sh "${{ steps.ver.outputs.version }}"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShopBrew-${{ steps.ver.outputs.version }}
+          path: |
+            dist/ShopBrew.cia
+            dist/ShopBrew.3dsx
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ShopBrew ${{ steps.ver.outputs.version }}
+          generate_release_notes: true
+          files: |
+            dist/ShopBrew.cia
+            dist/ShopBrew.3dsx
