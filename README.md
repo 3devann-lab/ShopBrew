@@ -114,9 +114,10 @@ theme/
 The default theme ships with ShopBrew's own music and sounds:
 
 - **Music:** shop browsing music, settings music, and a loading tune that replaces the music while the shop loads.
-- **Loading sounds:** a jingle when loading finishes, and the loading-wheel loop that plays while a spinner is on screen, with its own "finished" sound.
+- **Loading sounds:** a jingle when loading finishes, and the loading-circle loop that plays while a spinner is on screen, with its own "loading ended" sound.
+- **UI sounds:** moving the cursor, opening an item, button clicks, back/cancel, the download-complete sound, and the sound of each block filling a downloading app's icon.
 
-Their sources are the MP3s in `assets/audio/`. `tools/audio/gen_audio.py` converts them to gapless OGG/WAV at build time, and synthesizes the remaining UI sounds. Any file you put in the SD `theme/` folder overrides the built-in one with the same name.
+Their sources are the MP3s in `assets/audio/`. `tools/audio/gen_audio.py` converts them to gapless OGG/WAV at build time, and synthesizes the few remaining sounds (pop, error, toast). Any file you put in the SD `theme/` folder overrides the built-in one with the same name.
 
 ## Remote / network install
 
@@ -210,6 +211,6 @@ gfx/           tex3ds inputs (UI glyph atlas, bag texture)
 - [devkitPro](https://devkitpro.org): devkitARM, libctru, citro2d, citro3d and portlibs (libcurl, mbedTLS, libarchive, zlib…).
 - [bannertool](https://github.com/Epicpkmn11/bannertool) and [makerom](https://github.com/3DSGuy/Project_CTR).
 - [cJSON](https://github.com/DaveGamble/cJSON) (MIT), [quirc](https://github.com/dlbeer/quirc) (ISC), [stb_image / stb_vorbis](https://github.com/nothings/stb) (public domain).
-- All ShopBrew art, music and sound effects are original. The music and loading sounds in `assets/audio/` were made by the project's author.
+- All ShopBrew art, music and sound effects are original. The music and sound effects in `assets/audio/` were made by the project's author.
 
 ShopBrew is not affiliated with or endorsed by Nintendo.

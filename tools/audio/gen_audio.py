@@ -288,12 +288,19 @@ def encode_ogg(src, dst):
 # Custom recordings in assets/audio override the synthesized defaults.
 # (source mp3, output, kind) - kind "loop" trims both ends for gapless looping.
 CUSTOM = [
-    ("browsing-music.mp3", "romfs/audio/bgm.ogg", "loop"),
-    ("settings-music.mp3", "romfs/audio/bgm_menu.ogg", "loop"),
-    ("loading-tune.mp3", "romfs/audio/loading.ogg", "loop"),
-    ("loading-finished.mp3", "romfs/audio/sfx/loaded.wav", "oneshot"),
-    ("loading-wheel.mp3", "romfs/audio/sfx/wheel.wav", "loop"),
-    ("loading-wheel-finished.mp3", "romfs/audio/sfx/wheel_done.wav", "oneshot"),
+    # (source, output, kind, target peak or None to only prevent clipping)
+    ("browsing-music.mp3", "romfs/audio/bgm.ogg", "loop", None),
+    ("settings-music.mp3", "romfs/audio/bgm_menu.ogg", "loop", None),
+    ("loading-tune.mp3", "romfs/audio/loading.ogg", "loop", None),
+    ("loading-finished.mp3", "romfs/audio/sfx/loaded.wav", "oneshot", None),
+    ("loading-circle.mp3", "romfs/audio/sfx/wheel.wav", "loop", 0.45),
+    ("loading-ended.mp3", "romfs/audio/sfx/wheel_done.wav", "oneshot", 0.8),
+    ("select-item.mp3", "romfs/audio/sfx/move.wav", "oneshot", 0.8),
+    ("item-clicked-on.mp3", "romfs/audio/sfx/select.wav", "oneshot", 0.8),
+    ("button-click.mp3", "romfs/audio/sfx/click.wav", "oneshot", 0.8),
+    ("cancel-or-go-back.mp3", "romfs/audio/sfx/back.wav", "oneshot", 0.8),
+    ("DownloadComplete.mp3", "romfs/audio/sfx/chime.wav", "oneshot", 0.8),
+    ("when-square-gets-filled-during-download.mp3", "romfs/audio/sfx/block.wav", "oneshot", 0.8),
 ]
 
 
@@ -318,9 +325,11 @@ def trim(data, kind, threshold=0.002, sr=32000):
     return out
 
 
-def write_pcm(path, data, sr):
+def write_pcm(path, data, sr, target=None):
     peak = np.max(np.abs(data)) or 1.0
-    if peak > 0.97:
+    if target:
+        data = data * (target / peak)
+    elif peak > 0.97:
         data = data * (0.97 / peak)
     pcm = (np.clip(data, -1, 1) * 32767).astype("<i2")
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -333,7 +342,7 @@ def write_pcm(path, data, sr):
 
 def convert_custom(build):
     done = set()
-    for src, out, kind in CUSTOM:
+    for src, out, kind, target in CUSTOM:
         sp = os.path.join(ROOT, "assets", "audio", src)
         if not os.path.exists(sp):
             continue
@@ -341,10 +350,10 @@ def convert_custom(build):
         dst = os.path.join(ROOT, out)
         if dst.endswith(".ogg"):
             tmp = os.path.join(build, os.path.basename(out) + ".wav")
-            write_pcm(tmp, data, 32000)
+            write_pcm(tmp, data, 32000, target)
             encode_ogg(tmp, dst)
         else:
-            write_pcm(dst, data, 32000)
+            write_pcm(dst, data, 32000, target)
         done.add(out)
         print("custom audio: %s -> %s (%.2fs)" % (src, out, len(data) / 32000))
     return done
