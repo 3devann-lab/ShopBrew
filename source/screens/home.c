@@ -97,7 +97,7 @@ static void home_draw_top(Screen* s) {
         float sw = 90 - bob * 120, sh = 18;
         C2D_DrawImageAt(blob, 200 - sw / 2, 104 - sh / 2, 0.5f, &t, sw / 64.0f, sh / 64.0f);
     }
-    bag3d_draw(200, 58, 92, yaw, bob, 0.25f);
+    bag3d_draw(200, 64, 84, yaw, bob, 0.25f);
 
     // featured carousel card
     float cx = 18, cy = 122, cw = TOP_W - 36, ch = 104;

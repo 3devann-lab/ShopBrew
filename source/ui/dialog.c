@@ -11,6 +11,7 @@ enum { D_CONFIRM, D_MESSAGE, D_MENU, D_PROGRESS };
 
 #define MAX_DIALOGS 6
 #define MAX_ITEMS 16
+#define MENU_ROW 26
 
 typedef struct {
     int type;
@@ -22,6 +23,8 @@ typedef struct {
     char item_labels[MAX_ITEMS][48];
     int item_count;
     int sel;
+    int first;
+    float drag;
     float t;
     bool closing;
     int result;
@@ -147,8 +150,8 @@ static void finish_top(void) {
 static void card_rect(Dialog* d, float* x, float* y, float* w, float* h) {
     *w = 280;
     if (d->type == D_MENU) {
-        *h = 40 + d->item_count * 30 + 40;
-        *h = MIN(*h, 228);
+        *h = 36 + d->item_count * MENU_ROW + 42;
+        *h = MIN(*h, 234);
     } else if (d->type == D_PROGRESS) {
         *h = 110;
     } else {
@@ -215,7 +218,7 @@ void dialog_update(void) {
             close_top(0);
         }
     } else if (d->type == D_MENU) {
-        int visible = (int)((h - 80) / 30);
+        int visible = (int)((h - 78) / MENU_ROW);
         if (g_in.repeat & KEY_DOWN) {
             d->sel = (d->sel + 1) % d->item_count;
             audio_play(SFX_MOVE);
@@ -223,9 +226,27 @@ void dialog_update(void) {
             d->sel = (d->sel + d->item_count - 1) % d->item_count;
             audio_play(SFX_MOVE);
         }
-        int first = MAX(0, d->sel - visible + 1);
+        if (g_in.repeat & (KEY_UP | KEY_DOWN)) {
+            if (d->sel < d->first) d->first = d->sel;
+            if (d->sel >= d->first + visible) d->first = d->sel - visible + 1;
+        }
+        // swipe to scroll long menus
+        if (g_in.touching && g_in.dragging && touch_started_inside(x, y + 34, w, visible * MENU_ROW)) {
+            d->drag += g_in.dy;
+            while (d->drag <= -MENU_ROW && d->first + visible < d->item_count) {
+                d->first++;
+                d->drag += MENU_ROW;
+            }
+            while (d->drag >= MENU_ROW && d->first > 0) {
+                d->first--;
+                d->drag -= MENU_ROW;
+            }
+        } else {
+            d->drag = 0;
+        }
+        int first = d->first;
         for (int i = 0; i < visible && first + i < d->item_count; i++) {
-            if (tap_inside(x + 8, y + 36 + i * 30, w - 16, 28)) {
+            if (tap_inside(x + 8, y + 34 + i * MENU_ROW, w - 16, MENU_ROW - 2)) {
                 d->sel = first + i;
                 audio_play(SFX_SELECT);
                 close_top(d->sel);
@@ -295,17 +316,19 @@ void dialog_draw_bottom(void) {
                 button(x + 24 + bw, by, bw, 30, d->yes, color_alpha(yc, a), color_alpha(g_theme.text_on_accent, a), d->sel == 1);
             }
         } else if (d->type == D_MENU) {
-            int visible = (int)((h - 80) / 30);
-            int first = MAX(0, d->sel - visible + 1);
+            int visible = (int)((h - 78) / MENU_ROW);
+            int first = d->first;
             for (int k = 0; k < visible && first + k < d->item_count; k++) {
                 int idx = first + k;
-                float iy = y + 36 + k * 30;
+                float iy = y + 34 + k * MENU_ROW;
                 bool sel = idx == d->sel;
-                if (sel) draw_rrect(x + 8, iy, w - 16, 28, 10, color_alpha(g_theme.accent_light, a * 0.6f));
+                if (sel) draw_rrect(x + 8, iy, w - 16, MENU_ROW - 2, 10, color_alpha(g_theme.accent_light, a * 0.6f));
                 u32 c = d->items[idx].destructive ? g_theme.bad : g_theme.text;
-                if (d->items[idx].icon >= 0) draw_sprite_c(d->items[idx].icon, x + 26, iy + 14, 16, color_alpha(d->items[idx].destructive ? g_theme.bad : g_theme.accent, a));
-                draw_text_clip(d->items[idx].label, x + 42, iy + 6, 0.5f, color_alpha(c, a), w - 60, ALIGN_LEFT);
+                if (d->items[idx].icon >= 0) draw_sprite_c(d->items[idx].icon, x + 26, iy + (MENU_ROW - 2) / 2, 15, color_alpha(d->items[idx].destructive ? g_theme.bad : g_theme.accent, a));
+                draw_text_clip(d->items[idx].label, x + 42, iy + 4, 0.48f, color_alpha(c, a), w - 60, ALIGN_LEFT);
             }
+            if (first > 0) draw_sprite_c(sprites_up_idx, x + w - 18, y + 22, 12, color_alpha(g_theme.accent, a));
+            if (first + visible < d->item_count) draw_sprite_c(sprites_down_idx, x + w - 18, by - 6, 12, color_alpha(g_theme.accent, a));
             button(x + 8, by + 4, w - 16, 30, "Cancel", color_alpha(g_theme.bg_stripe, a), text, false);
         } else if (d->type == D_PROGRESS) {
             float p;

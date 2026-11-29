@@ -41,6 +41,8 @@ u32 dlq_new_batch(void);
 bool dlq_batch_finished(u32 batch);
 
 int dlq_snapshot(DlItem* out, int max);
+bool dlq_get(u32 id, DlItem* out);
+u32 dlq_find_key(const char* entry_key);
 void dlq_pause(u32 id, bool pause);
 void dlq_cancel(u32 id);
 void dlq_retry(u32 id);

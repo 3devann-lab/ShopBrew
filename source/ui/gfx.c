@@ -16,7 +16,7 @@ void gfx_init(void) {
     gfxInitDefault();
     gfxSet3D(true);
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 2);
-    C2D_Init(4096);
+    C2D_Init(8192);
     C2D_Prepare();
     g_top_l = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     g_top_r = C2D_CreateScreenTarget(GFX_TOP, GFX_RIGHT);
@@ -85,19 +85,46 @@ void draw_circle(float cx, float cy, float r, u32 c) {
     C2D_DrawCircleSolid(cx, cy, 0.5f, r, c);
 }
 
+// Quarter-circle fan; corner = centre of the arc, a0 = start angle.
+static void corner_fan(float cx, float cy, float r, float a0, u32 c_center, u32 c_edge) {
+    const int seg = 5;
+    float step = (float)M_PI_2 / seg;
+    float px = cx + cosf(a0) * r, py = cy + sinf(a0) * r;
+    for (int i = 1; i <= seg; i++) {
+        float a = a0 + step * i;
+        float nx = cx + cosf(a) * r, ny = cy + sinf(a) * r;
+        C2D_DrawTriangle(cx, cy, c_center, px, py, c_edge, nx, ny, c_edge, 0.5f);
+        px = nx;
+        py = ny;
+    }
+}
+
 void draw_rrect(float x, float y, float w, float h, float r, u32 c) {
     r = MIN(r, MIN(w, h) * 0.5f);
     if (r < 0.5f) {
         draw_rect(x, y, w, h, c);
         return;
     }
+    if ((c >> 24) == 0xFF) {
+        // opaque: overlapping circles are invisible and cheaper
+        draw_rect(x + r, y, w - 2 * r, h, c);
+        draw_rect(x, y + r, r, h - 2 * r, c);
+        draw_rect(x + w - r, y + r, r, h - 2 * r, c);
+        C2D_DrawEllipseSolid(x, y, 0.5f, 2 * r, 2 * r, c);
+        C2D_DrawEllipseSolid(x + w - 2 * r, y, 0.5f, 2 * r, 2 * r, c);
+        C2D_DrawEllipseSolid(x, y + h - 2 * r, 0.5f, 2 * r, 2 * r, c);
+        C2D_DrawEllipseSolid(x + w - 2 * r, y + h - 2 * r, 0.5f, 2 * r, 2 * r, c);
+        return;
+    }
+    if ((c >> 24) == 0) return;
+    // translucent: non-overlapping pieces so alpha stays uniform
     draw_rect(x + r, y, w - 2 * r, h, c);
     draw_rect(x, y + r, r, h - 2 * r, c);
     draw_rect(x + w - r, y + r, r, h - 2 * r, c);
-    C2D_DrawEllipseSolid(x, y, 0.5f, 2 * r, 2 * r, c);
-    C2D_DrawEllipseSolid(x + w - 2 * r, y, 0.5f, 2 * r, 2 * r, c);
-    C2D_DrawEllipseSolid(x, y + h - 2 * r, 0.5f, 2 * r, 2 * r, c);
-    C2D_DrawEllipseSolid(x + w - 2 * r, y + h - 2 * r, 0.5f, 2 * r, 2 * r, c);
+    corner_fan(x + r, y + r, r, (float)M_PI, c, c);
+    corner_fan(x + w - r, y + r, r, (float)(M_PI * 1.5), c, c);
+    corner_fan(x + w - r, y + h - r, r, 0.0f, c, c);
+    corner_fan(x + r, y + h - r, r, (float)M_PI_2, c, c);
 }
 
 void draw_rrect_grad(float x, float y, float w, float h, float r, u32 top, u32 bottom) {
@@ -107,10 +134,10 @@ void draw_rrect_grad(float x, float y, float w, float h, float r, u32 top, u32 b
     draw_grad_v(x, y + r, w, h - 2 * r, ct, cb);
     draw_grad_v(x + r, y, w - 2 * r, r, top, ct);
     draw_grad_v(x + r, y + h - r, w - 2 * r, r, cb, bottom);
-    C2D_DrawEllipseSolid(x, y, 0.5f, 2 * r, 2 * r, ct);
-    C2D_DrawEllipseSolid(x + w - 2 * r, y, 0.5f, 2 * r, 2 * r, ct);
-    C2D_DrawEllipseSolid(x, y + h - 2 * r, 0.5f, 2 * r, 2 * r, cb);
-    C2D_DrawEllipseSolid(x + w - 2 * r, y + h - 2 * r, 0.5f, 2 * r, 2 * r, cb);
+    corner_fan(x + r, y + r, r, (float)M_PI, ct, color_lerp(top, ct, 0.3f));
+    corner_fan(x + w - r, y + r, r, (float)(M_PI * 1.5), ct, color_lerp(top, ct, 0.3f));
+    corner_fan(x + w - r, y + h - r, r, 0.0f, cb, color_lerp(bottom, cb, 0.3f));
+    corner_fan(x + r, y + h - r, r, (float)M_PI_2, cb, color_lerp(bottom, cb, 0.3f));
 }
 
 void draw_rrect_outline(float x, float y, float w, float h, float r, float t, u32 c) {
@@ -121,9 +148,9 @@ void draw_rrect_outline(float x, float y, float w, float h, float r, float t, u3
 
 void draw_shadow(float x, float y, float w, float h, float r, float strength) {
     u32 base = g_theme.shadow;
-    for (int i = 3; i >= 1; i--) {
-        float g = i * 1.6f;
-        draw_rrect(x - g * 0.5f, y - g * 0.3f + 2.0f, w + g, h + g, r + g, color_alpha(base, 0.07f * strength));
+    for (int i = 2; i >= 1; i--) {
+        float g = i * 2.2f;
+        draw_rrect(x - g * 0.5f, y - g * 0.3f + 2.0f, w + g, h + g, r + g, color_alpha(base, 0.09f * strength));
     }
 }
 

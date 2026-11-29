@@ -786,6 +786,31 @@ int dlq_snapshot(DlItem* out, int max) {
     return n;
 }
 
+static DlItem* find(u32 id);
+
+bool dlq_get(u32 id, DlItem* out) {
+    bool ok = false;
+    LightLock_Lock(&s_lock);
+    DlItem* it = find(id);
+    if (it) {
+        *out = *it;
+        out->script_json = NULL;
+        out->next = NULL;
+        ok = true;
+    }
+    LightLock_Unlock(&s_lock);
+    return ok;
+}
+
+u32 dlq_find_key(const char* key) {
+    u32 id = 0;
+    LightLock_Lock(&s_lock);
+    for (DlItem* it = s_items; it; it = it->next)
+        if (it->kind == DLK_SCRIPT && !strcmp(it->entry_key, key)) id = it->id;
+    LightLock_Unlock(&s_lock);
+    return id;
+}
+
 static DlItem* find(u32 id) {
     for (DlItem* it = s_items; it; it = it->next)
         if (it->id == id) return it;

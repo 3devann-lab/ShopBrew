@@ -99,6 +99,7 @@ int main(int argc, char** argv) {
     dlq_set_done_callback(on_download_done);
     store_init();
 
+    screen_set_nav_handler(nav_handle);
     screen_push(home_screen_new());
     if (g_settings.check_updates) update_check(false);
 
