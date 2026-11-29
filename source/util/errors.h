@@ -16,6 +16,7 @@
 #define R_SB_UNSUPPORTED    R_SB(11)
 #define R_SB_EXTRACT        R_SB(12)
 #define R_SB_NO_WIFI        R_SB(13)
+#define R_SB_TLS            R_SB(14)
 
 const char* result_explain(Result res);
 void result_format(char* out, size_t n, Result res);

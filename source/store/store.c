@@ -4,6 +4,8 @@
 #include "ui/gfx.h"
 #include "util/jobs.h"
 #include "util/util.h"
+#include "util/errors.h"
+#include "util/log.h"
 #include "cJSON.h"
 
 #define INSTALLED_PATH APP_DIR "/installed.json"
@@ -13,6 +15,7 @@ Catalog g_catalog;
 static volatile bool s_loading;
 static char s_status[128] = "Loading store...";
 static u32 s_generation;
+static u64 s_last_attempt;
 static cJSON* s_installed;  // key -> version, owned by main thread
 
 typedef struct {
@@ -21,6 +24,8 @@ typedef struct {
     size_t sheet_size[MAX_REPOS][4];
     int repo_count;
     char repos[MAX_REPOS][REPO_URL_MAX];
+    char error[200];
+    Result error_res;
 } RefreshJob;
 
 const char* category_name(Category c) {
@@ -103,9 +108,7 @@ static u32 parse_color(const char* s) {
     return C2D_Color32((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, 0xFF);
 }
 
-static void parse_store(Catalog* cat, int src, const char* json) {
-    cJSON* root = cJSON_Parse(json);
-    if (!root) return;
+static void parse_store(Catalog* cat, int src, cJSON* root) {
     cJSON* info = cJSON_GetObjectItemCaseSensitive(root, "storeInfo");
     StoreSource* so = &cat->sources[src];
     char* t = jstr(info, "title");
@@ -121,10 +124,7 @@ static void parse_store(Catalog* cat, int src, const char* json) {
     cJSON* content = cJSON_GetObjectItemCaseSensitive(root, "storeContent");
     int n = cJSON_GetArraySize(content);
     StoreEntry* grown = realloc(cat->entries, (cat->count + n) * sizeof(StoreEntry));
-    if (!grown) {
-        cJSON_Delete(root);
-        return;
-    }
+    if (!grown) return;
     cat->entries = grown;
     cJSON* item;
     cJSON_ArrayForEach(item, content) {
@@ -191,7 +191,6 @@ static void parse_store(Catalog* cat, int src, const char* json) {
         }
         cat->count++;
     }
-    cJSON_Delete(root);
 }
 
 static void build_indexes(Catalog* cat) {
@@ -246,10 +245,20 @@ static int cached_revision(const char* path) {
     return rev;
 }
 
+static void fetch_sheet(const char* url, const char* store_url, int k, bool changed) {
+    char sp[256];
+    snprintf(sp, sizeof(sp), STORES_DIR "/%08lX-%d.t3x", str_hash(store_url), k);
+    if (changed || !file_exists(sp)) {
+        Result r = http_get_file(url, sp, NULL);
+        if (R_FAILED(r)) log_write("Store sheet %s failed: 0x%08lX", url, r);
+    }
+}
+
 static void refresh_work(void* arg) {
     RefreshJob* j = arg;
     mkdirs(STORES_DIR);
     bool online = http_online();
+    if (!online) log_write("Store refresh: not connected to Wi-Fi, using cache");
     for (int r = 0; r < j->repo_count; r++) {
         const char* url = j->repos[r];
         StoreSource* so = &j->cat.sources[j->cat.source_count];
@@ -259,43 +268,57 @@ static void refresh_work(void* arg) {
         store_paths(url, path, sizeof(path));
         snprintf(s_status, sizeof(s_status), "Updating %s...", path_filename(url));
 
-        char* body = NULL;
-        if (online && R_SUCCEEDED(http_get_buffer(url, &body, NULL, 16 * 1024 * 1024, NULL))) {
-            cJSON* probe = cJSON_Parse(body);
-            cJSON* info = probe ? cJSON_GetObjectItemCaseSensitive(probe, "storeInfo") : NULL;
-            if (info) {
-                int new_rev = jint(info, "revision", 0);
-                bool changed = new_rev != cached_revision(path);
-                file_write_all(path, body, strlen(body));
-                cJSON* sheets = cJSON_GetObjectItemCaseSensitive(info, "sheetURL");
-                cJSON* sheet_names = cJSON_GetObjectItemCaseSensitive(info, "sheet");
-                if (cJSON_IsString(sheets)) {
-                    // version 1/2 stores use a single string
-                    char sp[256];
-                    snprintf(sp, sizeof(sp), STORES_DIR "/%08lX-0.t3x", str_hash(url));
-                    if (changed || !file_exists(sp)) http_get_file(sheets->valuestring, sp, NULL);
-                } else {
-                    int k = 0;
-                    cJSON* s;
-                    cJSON_ArrayForEach(s, sheets) {
-                        if (k >= 4 || !cJSON_IsString(s)) break;
-                        char sp[256];
-                        snprintf(sp, sizeof(sp), STORES_DIR "/%08lX-%d.t3x", str_hash(url), k);
-                        if (changed || !file_exists(sp)) http_get_file(s->valuestring, sp, NULL);
-                        k++;
+        cJSON* root = NULL;
+        if (online) {
+            char* body = NULL;
+            size_t len = 0;
+            char err[128] = "";
+            Result res = http_get_buffer_ex(url, &body, &len, 16 * 1024 * 1024, NULL, err, sizeof(err));
+            if (R_SUCCEEDED(res)) {
+                root = cJSON_Parse(body);
+                if (root && cJSON_GetObjectItemCaseSensitive(root, "storeInfo")) {
+                    int new_rev = jint(cJSON_GetObjectItemCaseSensitive(root, "storeInfo"), "revision", 0);
+                    bool changed = new_rev != cached_revision(path);
+                    if (!file_write_all(path, body, len)) log_write("Store: couldn't write cache %s", path);
+                    free(body);
+                    body = NULL;
+                    cJSON* info = cJSON_GetObjectItemCaseSensitive(root, "storeInfo");
+                    cJSON* sheets = cJSON_GetObjectItemCaseSensitive(info, "sheetURL");
+                    if (cJSON_IsString(sheets)) {
+                        fetch_sheet(sheets->valuestring, url, 0, changed);
+                    } else {
+                        int k = 0;
+                        cJSON* sh;
+                        cJSON_ArrayForEach(sh, sheets) {
+                            if (k >= 4 || !cJSON_IsString(sh)) break;
+                            fetch_sheet(sh->valuestring, url, k++, changed);
+                        }
                     }
+                } else {
+                    log_write("Store %s: response is not a UniStore file (%u bytes)", url, (unsigned)len);
+                    snprintf(j->error, sizeof(j->error), "%s isn't a valid UniStore file", path_filename(url));
+                    cJSON_Delete(root);
+                    root = NULL;
                 }
-                (void)sheet_names;
+                free(body);
+            } else {
+                log_write("Store %s: download failed 0x%08lX %s", url, res, err);
+                snprintf(j->error, sizeof(j->error), "Couldn't download %s: %s (0x%08lX)", path_filename(url), err[0] ? err : result_explain(res), res);
+                j->error_res = res;
             }
-            cJSON_Delete(probe);
-            free(body);
         }
-        char* txt = file_read_all(path, NULL);
-        if (!txt) continue;
+        if (!root) {
+            char* txt = file_read_all(path, NULL);
+            if (txt) {
+                root = cJSON_Parse(txt);
+                free(txt);
+            }
+        }
+        if (!root) continue;
         snprintf(s_status, sizeof(s_status), "Reading %s...", path_filename(url));
         int src = j->cat.source_count++;
-        parse_store(&j->cat, src, txt);
-        free(txt);
+        parse_store(&j->cat, src, root);
+        cJSON_Delete(root);
         for (int k = 0; k < 4; k++) {
             char sp[256];
             snprintf(sp, sizeof(sp), STORES_DIR "/%08lX-%d.t3x", str_hash(url), k);
@@ -304,6 +327,7 @@ static void refresh_work(void* arg) {
         }
     }
     build_indexes(&j->cat);
+    log_write("Store refresh: %d apps from %d source(s)", j->cat.count, j->cat.source_count);
 }
 
 static void check_installed_work(void* arg);
@@ -328,11 +352,14 @@ static void refresh_done(void* arg) {
             free(j->sheet_data[s][k]);
         }
     }
-    free(j);
     s_loading = false;
     s_generation++;
+    s_last_attempt = osGetTime();
     if (g_catalog.count) snprintf(s_status, sizeof(s_status), "%d apps", g_catalog.count);
-    else str_copy(s_status, "No store data. Connect to Wi-Fi and refresh.", sizeof(s_status));
+    else if (j->error[0]) str_copy(s_status, j->error, sizeof(s_status));
+    else if (!http_online()) str_copy(s_status, "Not connected to Wi-Fi. The store will load once you're online.", sizeof(s_status));
+    else str_copy(s_status, "No store data. Tap Refresh to try again.", sizeof(s_status));
+    free(j);
     store_recheck_installed();
 }
 
@@ -344,6 +371,14 @@ void store_refresh(void) {
     memcpy(j->repos, g_settings.repos, sizeof(j->repos));
     s_loading = true;
     jobs_submit(refresh_work, refresh_done, j);
+}
+
+void store_tick(void) {
+    // empty store (e.g. started before Wi-Fi connected): retry every 15 s while online
+    if (s_loading || g_catalog.count || !s_last_attempt) return;
+    if (osGetTime() - s_last_attempt < 15000 || !http_online()) return;
+    log_write("Store empty, retrying refresh");
+    store_refresh();
 }
 
 bool store_loading(void) {

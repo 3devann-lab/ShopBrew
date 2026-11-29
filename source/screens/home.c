@@ -109,8 +109,13 @@ static void home_draw_top(Screen* s) {
             draw_shimmer(cx + 12 + stereo(d), cy + 16, 72, 72, 16);
             draw_shimmer(cx + 96 + stereo(d), cy + 22, 180, 16, 8);
             draw_shimmer(cx + 96 + stereo(d), cy + 48, 240, 12, 6);
+            draw_text_clip(store_status(), cx + cw / 2 + stereo(d), cy + ch - 24, 0.45f, g_theme.text_dim, cw - 20, ALIGN_CENTER);
+        } else {
+            draw_sprite_c(sprites_info_idx, cx + 24 + stereo(d + 1), cy + 22, 20, g_theme.warn);
+            draw_text("Store unavailable", cx + 42 + stereo(d), cy + 12, 0.55f, g_theme.text, ALIGN_LEFT);
+            draw_text_wrap(store_status(), cx + 14 + stereo(d), cy + 38, 0.42f, g_theme.text_dim, cw - 28, 3);
+            draw_text("Details are saved in /3ds/ShopBrew/log.txt", cx + 14 + stereo(d), cy + ch - 18, 0.36f, g_theme.text_dim, ALIGN_LEFT);
         }
-        draw_text_clip(store_status(), cx + cw / 2 + stereo(d), cy + ch - 24, 0.45f, g_theme.text_dim, cw - 20, ALIGN_CENTER);
         return;
     }
     int idx = h->focus_entry >= 0 ? h->focus_entry : g_catalog.featured[h->carousel_idx % g_catalog.featured_count];

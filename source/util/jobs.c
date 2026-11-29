@@ -64,8 +64,8 @@ void jobs_init(void) {
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
     // worker 0 shares core 0 at lower priority (only runs while the GPU waits for vblank),
     // worker 1 lives on the background core.
-    s_threads[0] = thread_spawn(worker, NULL, 0x10000, prio + 1, false);
-    s_threads[1] = thread_spawn(worker, NULL, 0x10000, prio + 1, true);
+    s_threads[0] = thread_spawn(worker, NULL, 0x40000, prio + 1, false);
+    s_threads[1] = thread_spawn(worker, NULL, 0x40000, prio + 1, true);
 }
 
 void jobs_exit(void) {

@@ -12,6 +12,7 @@
 #include "ui/input.h"
 #include "ui/toast.h"
 #include "util/jobs.h"
+#include "util/log.h"
 #include "util/settings.h"
 #include "util/texcache.h"
 #include "util/util.h"
@@ -84,6 +85,7 @@ int main(int argc, char** argv) {
     mkdirs(CACHE_DIR);
     mkdirs(THEME_DIR);
 
+    log_init();
     settings_load();
     theme_load();
     gfx_init();
@@ -106,6 +108,7 @@ int main(int argc, char** argv) {
     while (g_running && aptMainLoop()) {
         input_update();
         jobs_poll();
+        store_tick();
         gfx_begin_frame();
 
         dialog_update();

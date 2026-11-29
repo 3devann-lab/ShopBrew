@@ -193,6 +193,27 @@ void dialog_update(void) {
         return;
     }
 
+    if ((d->type == D_MESSAGE || d->type == D_CONFIRM) && d->wrapped_ready) {
+        // long messages scroll by line (D-pad or swipe)
+        int visible = (int)((by - 14 - (y + 46)) / d->wrapped.line_h);
+        int max_first = MAX(0, d->wrapped.count - visible);
+        if ((g_in.repeat & KEY_DOWN) && d->first < max_first) d->first++;
+        if ((g_in.repeat & KEY_UP) && d->first > 0) d->first--;
+        if (g_in.touching && g_in.dragging && touch_started_inside(x, y + 40, w, by - y - 50)) {
+            d->drag += g_in.dy;
+            while (d->drag <= -d->wrapped.line_h && d->first < max_first) {
+                d->first++;
+                d->drag += d->wrapped.line_h;
+            }
+            while (d->drag >= d->wrapped.line_h && d->first > 0) {
+                d->first--;
+                d->drag -= d->wrapped.line_h;
+            }
+        } else {
+            d->drag = 0;
+        }
+    }
+
     if (d->type == D_MESSAGE) {
         if ((g_in.down & (KEY_A | KEY_B)) || tap_inside(x + 20, by, w - 40, 32)) {
             audio_play(SFX_CLICK);
@@ -306,7 +327,14 @@ void dialog_draw_bottom(void) {
         }
         float by = y + h - 40;
         if (d->type == D_CONFIRM || d->type == D_MESSAGE) {
-            if (d->wrapped_ready) draw_wrapped(&d->wrapped, x + 14, y + 46, dim, y + 40, by - 14);
+            if (d->wrapped_ready) {
+                float top = y + 46, bottom = by - 14;
+                int visible = (int)((bottom - top) / d->wrapped.line_h);
+                for (int k = 0; k < visible && d->first + k < d->wrapped.count; k++)
+                    draw_text(d->wrapped.lines[d->first + k], x + 14, top + k * d->wrapped.line_h, d->wrapped.size, dim, ALIGN_LEFT);
+                if (d->first > 0) draw_sprite_c(sprites_up_idx, x + w - 16, top + 4, 10, color_alpha(g_theme.accent, a));
+                if (d->first + visible < d->wrapped.count) draw_sprite_c(sprites_down_idx, x + w - 16, bottom - 4, 10, color_alpha(g_theme.accent, a));
+            }
             if (d->type == D_MESSAGE) {
                 button(x + 20, by, w - 40, 30, "OK", color_alpha(g_theme.accent, a), color_alpha(g_theme.text_on_accent, a), true);
             } else {

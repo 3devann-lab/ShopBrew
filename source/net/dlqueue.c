@@ -669,7 +669,7 @@ void dlq_init(void) {
     s32 prio = 0x30;
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
     s_writer = thread_spawn(writer_thread, NULL, 0x8000, prio - 2, true);
-    s_thread = thread_spawn(worker_thread, NULL, 0x20000, prio - 1, true);
+    s_thread = thread_spawn(worker_thread, NULL, 0x40000, prio - 1, true);
 }
 
 void dlq_exit(void) {

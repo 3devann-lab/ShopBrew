@@ -1,5 +1,6 @@
 #include "screens/screens.h"
 #include "audio/audio.h"
+#include "net/http.h"
 #include "net/update.h"
 #include "store/store.h"
 #include "theme/theme.h"
@@ -9,6 +10,7 @@
 #include "ui/kbd.h"
 #include "ui/toast.h"
 #include "ui/widgets.h"
+#include "util/jobs.h"
 #include "util/settings.h"
 #include "util/util.h"
 
@@ -24,6 +26,7 @@ enum {
     S_TLS,
     S_FOLDER3DSX,
     S_REFRESH,
+    S_NETTEST,
     S_ABOUT,
     S_COUNT
 };
@@ -36,11 +39,12 @@ typedef struct {
 static const char* s_names[S_COUNT] = {
     "Music volume", "Sound effects", "Theme colour", "3D bag animation", "Repositories", "Advanced mode",
     "Check for updates on start", "Check for updates now", "Verify TLS certificates", "Put .3dsx in own folder",
-    "Refresh store", "About & credits",
+    "Refresh store", "Network test", "About & credits",
 };
 static const int s_icons[S_COUNT] = {
     sprites_music_idx, sprites_music_idx, sprites_themes_idx, sprites_bag_idx, sprites_url_idx, sprites_shield_idx,
-    sprites_update_idx, sprites_update_idx, sprites_lock_idx, sprites_folder_idx, sprites_update_idx, sprites_info_idx,
+    sprites_update_idx, sprites_update_idx, sprites_lock_idx, sprites_folder_idx, sprites_update_idx, sprites_network_idx,
+    sprites_info_idx,
 };
 
 static void row(ListView* lv, int i, ListRow* r) {
@@ -81,6 +85,30 @@ static void about(void) {
                    "Built with devkitARM, libctru, citro2d/citro3d, libcurl, mbedTLS, libarchive, cJSON, quirc, "
                    "stb_image and stb_vorbis. HOME Menu banner converted with pycgfx and packaged with bannertool/makerom.\n\n"
                    "All art, music and sounds are original and generated from code in this repository.");
+}
+
+typedef struct {
+    char text[900];
+} NetTest;
+
+static void nettest_work(void* arg) {
+    NetTest* t = arg;
+    http_diagnose(t->text, sizeof(t->text));
+}
+
+static void nettest_done(void* arg) {
+    NetTest* t = arg;
+    dialog_progress_close();
+    dialog_message("Network test", t->text);
+    free(t);
+}
+
+static void nettest(void) {
+    NetTest* t = calloc(1, sizeof(NetTest));
+    if (!t) return;
+    dialog_progress_open("Testing network", false);
+    dialog_progress_set(-1.0f, "Checking Wi-Fi, DNS and HTTPS...");
+    jobs_submit(nettest_work, nettest_done, t);
 }
 
 static void adjust(int i, int dir) {
@@ -135,6 +163,7 @@ static void activate(int i) {
             store_refresh();
             toast(sprites_update_idx, "Refreshing store...");
             return;
+        case S_NETTEST: nettest(); return;
         case S_ABOUT: about(); return;
     }
     settings_save();

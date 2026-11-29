@@ -43,8 +43,10 @@ static StoreEntry* entry(Detail* d) {
 
 static void info_row(const char* k, const char* v, float x, float* y, float w) {
     if (!v || !*v) return;
+    (void)w;
+    float label_w = text_width(k, 0.44f) + 12;
     draw_text(k, x, *y, 0.44f, g_theme.text_dim, ALIGN_LEFT);
-    draw_text_clip(v, x + w, *y, 0.44f, g_theme.text, w * 1.6f, ALIGN_RIGHT);
+    draw_text_clip(v, BOT_W - 18, *y, 0.44f, g_theme.text, BOT_W - 18 - x - label_w, ALIGN_RIGHT);
     *y += 18;
 }
 
