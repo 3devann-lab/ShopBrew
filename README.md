@@ -136,15 +136,11 @@ All external tools are pinned with SHA-256 checksums in `tools/versions.env`: ma
 
 ### CI and releases
 
-`.github/workflows/build.yml` builds every push and pull request in the pinned devkitARM container, regenerates all assets, and uploads the `.cia` and `.3dsx` as artifacts. Pushing a tag like `v1.2.0` also creates a GitHub Release with both files attached. The in-app updater installs from those releases.
+`.github/workflows/build.yml` builds every push and pull request in the pinned devkitARM container, regenerates all assets, and uploads the `.cia` and `.3dsx` as artifacts.
 
-```bash
-git tag v1.0.0
-```
+**Every push to `main` publishes a GitHub Release** with `ShopBrew.cia` and `ShopBrew.3dsx` attached. It is versioned `MAJOR.MINOR.<run number>` (major/minor come from the `Makefile`) and tagged `vMAJOR.MINOR.<run number>`. The in-app updater installs the newest release, so merging to `main` is all it takes to ship an update.
 
-```bash
-git push origin v1.0.0
-```
+Pushing your own tag like `v2.0.0` also publishes a release with that exact version. Bump `VERSION_MAJOR` / `VERSION_MINOR` in the `Makefile` afterwards so later automatic releases keep counting upward from it.
 
 ## 3D banner pipeline
 
