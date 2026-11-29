@@ -1,0 +1,10 @@
+/obj/
+/build/
+/romfs/gfx/
+*.3dsx
+*.cia
+*.elf
+*.smdh
+*.map
+__pycache__/
+dist/
