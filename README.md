@@ -1,6 +1,6 @@
 # ShopBrew
 
-A homebrew app store **and** full title manager for the Nintendo 3DS, with a bright, bouncy shop-style UI, a real 3D HOME Menu banner and a live stereoscopic 3D shopping bag. It runs at 60 fps.
+A homebrew app store **and** full title manager for the Nintendo 3DS, with a bright, bouncy shop-style UI and a live stereoscopic 3D shopping bag. It runs at 60 fps.
 
 | Home | App details | Manage hub | Files |
 |---|---|---|---|
@@ -61,7 +61,7 @@ If FBI can't follow the link, use **Remote Install → Enter URL** with the dire
 
 ### Manual install
 
-Download `ShopBrew.cia` (recommended: you get the 3D HOME Menu banner) or `ShopBrew.3dsx` from [Releases](https://github.com/3devann-lab/ShopBrew/releases).
+Download `ShopBrew.cia` (recommended: it shows up on the HOME Menu with its own icon and banner) or `ShopBrew.3dsx` from [Releases](https://github.com/3devann-lab/ShopBrew/releases).
 
 - **CIA**: install it with ShopBrew itself, FBI, or any CIA installer.
 - **3DSX**: copy it to `sdmc:/3ds/ShopBrew.3dsx` and start it from the Homebrew Launcher.
@@ -157,6 +157,9 @@ Pushing your own tag like `v2.0.0` also publishes a release with that exact vers
 
 ## 3D banner pipeline
 
+> **Status: experimental and off by default.** The 3D banner froze the HOME Menu on a real console, so releases use a flat 256×128 banner rendered from the same 3D model. The pipeline below is kept so it can be fixed. Build it with `BANNER_3D=1 ./tools/build_assets.sh`, and only test it on a console where you're prepared to hold POWER to recover.
+
+
 Official 3DS titles use a CBMD banner that embeds an LZ11-compressed **CGFX** scene (model `COMMON`, skeletal animation `COMMON`) plus a BCWAV jingle. ShopBrew builds a real one from source on every build:
 
 1. `tools/model/bagmesh.py`: a procedural low-poly shopping bag (424 triangles: tapered body with an open top, two tube handles, extruded white stars) with a single 128×128 texture atlas.
@@ -168,9 +171,9 @@ Official 3DS titles use a CBMD banner that embeds an LZ11-compressed **CGFX** sc
 4. `tools/audio/gen_audio.py` synthesizes the jingle, and `bannertool makebanner -ci banner.cgfx -a jingle.wav` packages everything as `banner.bnr`.
 5. `makerom` puts the banner into the CIA.
 
-If the CGFX ever goes over the HOME Menu's 512 KB limit (or `FLAT_BANNER=1` is set), the script falls back to a flat 256×128 banner rendered from the same model by `tools/model/render.py`.
+Without `BANNER_3D=1` (or if the CGFX goes over the HOME Menu's 512 KB limit), the script uses the flat 256×128 banner rendered from the same model by `tools/model/render.py`.
 
-pycgfx only writes geometry for **indexed** glTF primitives, so `gen_bag.py` de-duplicates vertices and exports a 16-bit index buffer. Earlier builds exported plain triangle lists, which produced a banner with nothing to draw. If the banner still looks wrong on your console, `FLAT_BANNER=1 ./tools/build_assets.sh` produces the flat fallback.
+pycgfx only writes geometry for **indexed** glTF primitives, so `gen_bag.py` de-duplicates vertices and exports a 16-bit index buffer. Earlier builds exported plain triangle lists, which produced a banner with nothing to draw.
 
 The 48×48 HOME icon (`assets/images/icon.png`) and every UI glyph are drawn by `tools/gfx/gen_images.py`.
 
