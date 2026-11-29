@@ -4,6 +4,7 @@
 #include "store/store.h"
 #include "theme/theme.h"
 #include "ui/anim.h"
+#include "ui/blockfill.h"
 #include "ui/dialog.h"
 #include "ui/gfx.h"
 #include "ui/input.h"
@@ -64,7 +65,12 @@ static void detail_draw_top(Screen* s) {
     draw_shadow(ix, 20, 76, 76, 16, 1.0f);
     draw_rrect(ix, 20, 76, 76, 16, g_theme.card);
     const C2D_Image* icon = store_icon(e);
-    if (icon) draw_image(icon, ix + 6, 26, 64, 64, 1.0f);
+    BlockFill* bf = blockfill_get(str_hash(e->key));
+    bool busy = d->have_dl && (d->dl.state == DLS_RUNNING || d->dl.state == DLS_QUEUED || d->dl.state == DLS_PAUSED);
+    if (busy || (d->have_dl && d->dl.state == DLS_DONE && blockfill_celebrating(bf)))
+        blockfill_draw(bf, icon, ix + 6, 26, 64, dlq_fraction(&d->dl), col, g_eye <= 0.0f);
+    else if (icon)
+        draw_image(icon, ix + 6, 26, 64, 64, 1.0f);
     u32 white = C2D_Color32(255, 255, 255, 255);
     float tx = 112 + stereo(dp + 1);
     draw_text_clip(e->title, tx, 20, 0.72f, white, TOP_W - 140, ALIGN_LEFT);

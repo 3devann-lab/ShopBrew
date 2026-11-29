@@ -9,6 +9,7 @@
 #define BGM_CHANNEL 0
 #define SFX_FIRST_CHANNEL 1
 #define SFX_CHANNELS 6
+#define LOOP_CHANNEL 7
 #define BGM_BUFS 4
 #define BGM_FRAMES 4096
 
@@ -21,9 +22,13 @@ typedef struct {
 
 static bool s_ok;
 static Sound s_sfx[SFX_COUNT];
-static const char* s_sfx_names[SFX_COUNT] = {"move", "click", "select", "back", "pop", "chime", "error", "toast"};
+static const char* s_sfx_names[SFX_COUNT] = {"move", "click", "select", "back", "pop", "chime", "error", "toast", "block", "loading"};
 static int s_next_sfx;
 static float s_sfx_vol = 0.8f, s_music_vol = 0.6f;
+static int s_loop_sfx = -1;
+static ndspWaveBuf s_loop_buf;
+
+static void set_music_mix(void);
 
 static Thread s_bgm_thread;
 static volatile bool s_bgm_quit;
@@ -98,9 +103,7 @@ static void bgm_thread(void* arg) {
     ndspChnSetInterp(BGM_CHANNEL, NDSP_INTERP_LINEAR);
     ndspChnSetRate(BGM_CHANNEL, info.sample_rate);
     ndspChnSetFormat(BGM_CHANNEL, ch == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
-    float mix[12] = {0};
-    mix[0] = mix[1] = s_music_vol;
-    ndspChnSetMix(BGM_CHANNEL, mix);
+    set_music_mix();
 
     memset(s_wbuf, 0, sizeof(s_wbuf));
     for (int i = 0; i < BGM_BUFS; i++) {
@@ -174,6 +177,7 @@ void audio_exit(void) {
 
 void audio_reload(void) {
     if (!s_ok) return;
+    if (s_loop_sfx >= 0) audio_loop((Sfx)s_loop_sfx, false);
     stop_bgm();
     load_sfx();
     start_bgm();
@@ -184,6 +188,10 @@ bool audio_available(void) {
 }
 
 void audio_play(Sfx s) {
+    audio_play_pitch(s, 1.0f);
+}
+
+void audio_play_pitch(Sfx s, float pitch) {
     if (!s_ok || s < 0 || s >= SFX_COUNT || !s_sfx[s].data || s_sfx_vol <= 0.001f) return;
     int chn = SFX_FIRST_CHANNEL + s_next_sfx;
     s_next_sfx = (s_next_sfx + 1) % SFX_CHANNELS;
@@ -192,7 +200,7 @@ void audio_play(Sfx s) {
     ndspChnWaveBufClear(chn);
     ndspChnReset(chn);
     ndspChnSetInterp(chn, NDSP_INTERP_LINEAR);
-    ndspChnSetRate(chn, s_sfx[s].rate);
+    ndspChnSetRate(chn, s_sfx[s].rate * pitch);
     ndspChnSetFormat(chn, s_sfx[s].channels == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
     float mix[12] = {0};
     mix[0] = mix[1] = s_sfx_vol;
@@ -203,13 +211,48 @@ void audio_play(Sfx s) {
     ndspChnWaveBufAdd(chn, wb);
 }
 
+static void set_music_mix(void) {
+    float mix[12] = {0};
+    mix[0] = mix[1] = s_music_vol * (s_loop_sfx >= 0 ? 0.2f : 1.0f);
+    ndspChnSetMix(BGM_CHANNEL, mix);
+}
+
 void audio_set_volumes(int music, int sfx) {
     s_music_vol = music / 100.0f;
     s_sfx_vol = sfx / 100.0f;
     if (!s_ok) return;
-    float mix[12] = {0};
-    mix[0] = mix[1] = s_music_vol;
-    ndspChnSetMix(BGM_CHANNEL, mix);
+    set_music_mix();
+    if (s_loop_sfx >= 0) {
+        float mix[12] = {0};
+        mix[0] = mix[1] = s_sfx_vol * 0.7f;
+        ndspChnSetMix(LOOP_CHANNEL, mix);
+    }
+}
+
+void audio_loop(Sfx s, bool on) {
+    if (!s_ok || s < 0 || s >= SFX_COUNT) return;
+    if (on) {
+        if (s_loop_sfx == (int)s || !s_sfx[s].data) return;
+        ndspChnWaveBufClear(LOOP_CHANNEL);
+        ndspChnReset(LOOP_CHANNEL);
+        ndspChnSetInterp(LOOP_CHANNEL, NDSP_INTERP_LINEAR);
+        ndspChnSetRate(LOOP_CHANNEL, s_sfx[s].rate);
+        ndspChnSetFormat(LOOP_CHANNEL, s_sfx[s].channels == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
+        float mix[12] = {0};
+        mix[0] = mix[1] = s_sfx_vol * 0.7f;
+        ndspChnSetMix(LOOP_CHANNEL, mix);
+        memset(&s_loop_buf, 0, sizeof(s_loop_buf));
+        s_loop_buf.data_pcm16 = s_sfx[s].data;
+        s_loop_buf.nsamples = s_sfx[s].frames;
+        s_loop_buf.looping = true;
+        ndspChnWaveBufAdd(LOOP_CHANNEL, &s_loop_buf);
+        s_loop_sfx = s;
+    } else {
+        if (s_loop_sfx != (int)s) return;
+        ndspChnWaveBufClear(LOOP_CHANNEL);
+        s_loop_sfx = -1;
+    }
+    set_music_mix();
 }
 
 void audio_pause(bool paused) {

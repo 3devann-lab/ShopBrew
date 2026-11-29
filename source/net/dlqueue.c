@@ -802,6 +802,13 @@ bool dlq_get(u32 id, DlItem* out) {
     return ok;
 }
 
+float dlq_fraction(const DlItem* it) {
+    if (it->state == DLS_DONE) return 1.0f;
+    float part = it->total_bytes ? (float)it->done_bytes / it->total_bytes : 0.0f;
+    if (it->kind == DLK_SCRIPT && it->steps > 1) return CLAMP(((it->step - 1) + part) / it->steps, 0.0f, 1.0f);
+    return CLAMP(part, 0.0f, 1.0f);
+}
+
 u32 dlq_find_key(const char* key) {
     u32 id = 0;
     LightLock_Lock(&s_lock);

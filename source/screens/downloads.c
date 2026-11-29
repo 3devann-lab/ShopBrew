@@ -1,6 +1,8 @@
 #include "screens/screens.h"
 #include "audio/audio.h"
 #include "net/dlqueue.h"
+#include "store/store.h"
+#include "ui/blockfill.h"
 #include "theme/theme.h"
 #include "ui/dialog.h"
 #include "ui/gfx.h"
@@ -126,8 +128,22 @@ static void draw_bottom(Screen* s) {
         draw_rrect(8, y, BOT_W - 16, ROW - 6, 12, g_theme.card);
         int icon = it->kind == DLK_SELF_UPDATE ? sprites_update_idx : it->kind == DLK_FILE_INSTALL ? sprites_cia_idx : sprites_download_idx;
         u32 ic = it->state == DLS_FAILED ? g_theme.bad : it->state == DLS_DONE ? g_theme.good : g_theme.accent;
-        draw_circle(28, y + 20, 13, ic);
-        draw_sprite_c(it->state == DLS_DONE ? sprites_check_idx : icon, 28, y + 20, 15, C2D_Color32(255, 255, 255, 255));
+        int entry = it->kind == DLK_SCRIPT && it->entry_key[0] ? store_find_key(it->entry_key) : -1;
+        const C2D_Image* app = entry >= 0 ? store_icon(&g_catalog.entries[entry]) : NULL;
+        BlockFill* bf = blockfill_get(it->id * 2654435761u);
+        bool active = it->state == DLS_RUNNING || it->state == DLS_QUEUED || it->state == DLS_PAUSED;
+        if (app && (active || blockfill_celebrating(bf) || it->state == DLS_DONE)) {
+            blockfill_draw(bf, app, 13, y + 5, 32, d->anim[i], ic, i == d->sel);
+            if (it->state == DLS_DONE && !blockfill_celebrating(bf)) {
+                draw_circle(42, y + 6, 7, g_theme.good);
+                draw_sprite_c(sprites_check_idx, 42, y + 6, 9, C2D_Color32(255, 255, 255, 255));
+            }
+        } else if (active && it->kind != DLK_SELF_UPDATE) {
+            blockfill_draw(bf, NULL, 15, y + 7, 28, d->anim[i], g_theme.accent, i == d->sel);
+        } else {
+            draw_circle(28, y + 20, 13, ic);
+            draw_sprite_c(it->state == DLS_DONE ? sprites_check_idx : icon, 28, y + 20, 15, C2D_Color32(255, 255, 255, 255));
+        }
         draw_text_clip(it->title, 48, y + 5, 0.48f, g_theme.text, BOT_W - 136, ALIGN_LEFT);
         char line[160];
         if (it->state == DLS_RUNNING && it->speed > 0) {
