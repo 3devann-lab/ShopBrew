@@ -109,6 +109,7 @@ int main(int argc, char** argv) {
         input_update();
         jobs_poll();
         store_tick();
+        audio_loop(SFX_LOADING, store_loading() && g_catalog.count == 0);
         gfx_begin_frame();
 
         dialog_update();

@@ -242,6 +242,32 @@ def make_sfx(out):
     write_wav(os.path.join(out, "error.wav"), err * 0.6, sr)
     ding = tone_bell(note_hz(88), 0.5, sr)
     write_wav(os.path.join(out, "toast.wav"), ding * 0.6, sr)
+    # block "pip" for the download fill animation (pitched up in-app as progress grows)
+    write_wav(os.path.join(out, "block.wav"), sweep(1150, 1500, 0.05, 0.018, sr) * 0.55, sr)
+    write_wav(os.path.join(out, "loading.wav"), make_loading_loop(sr), sr)
+
+
+def make_loading_loop(sr):
+    """Gentle, seamlessly looping 'please wait' tune: bell arpeggio over a soft pulse."""
+    bpm = 104
+    beat = 60.0 / bpm
+    bars = 2
+    n = int(bars * 4 * beat * sr)
+    buf = np.zeros(n + sr)
+    pattern = [72, 76, 79, 84, 81, 79, 76, 79, 74, 77, 81, 86, 84, 81, 77, 81]
+    for i, nn in enumerate(pattern):
+        st = int(i * beat / 2 * sr)
+        s = tone_bell(note_hz(nn), 0.7, sr) * (0.55 if i % 4 == 0 else 0.38)
+        buf[st:st + len(s)] += s
+    for b in range(bars * 4):
+        st = int(b * beat * sr)
+        root = 48 if b < 4 else 50
+        s = tone_fm(note_hz(root + (7 if b % 2 else 0)), beat * 0.9, index=0.6, tau=0.25, sr=sr) * 0.25
+        buf[st:st + len(s)] += s
+    tail = buf[n:]
+    buf = buf[:n]
+    buf[: len(tail)] += tail
+    return buf
 
 
 def encode_ogg(src, dst):

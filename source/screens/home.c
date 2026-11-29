@@ -1,6 +1,8 @@
 #include "screens/screens.h"
 #include "audio/audio.h"
 #include "gfx3d/bag3d.h"
+#include "net/dlqueue.h"
+#include "ui/blockfill.h"
 #include "store/store.h"
 #include "theme/theme.h"
 #include "ui/anim.h"
@@ -43,6 +45,21 @@ static void draw_tile_icon(const StoreEntry* e, float x, float y, float s) {
     draw_shadow(x, y, s, s, s * 0.22f, 0.8f);
     draw_rrect(x, y, s, s, s * 0.22f, g_theme.card);
     const C2D_Image* img = store_icon(e);
+    u32 id = dlq_find_key(e->key);
+    DlItem dl;
+    if (id && dlq_get(id, &dl) && dl.state != DLS_CANCELLED && dl.state != DLS_FAILED) {
+        BlockFill* bf = blockfill_get(str_hash(e->key));
+        bool busy = dl.state == DLS_RUNNING || dl.state == DLS_QUEUED || dl.state == DLS_PAUSED;
+        if (busy || blockfill_celebrating(bf)) {
+            float pad = s * 0.1f;
+            blockfill_draw(bf, img, x + pad, y + pad, s - 2 * pad, dlq_fraction(&dl), e->color ? e->color : g_theme.accent, false);
+            if (busy) {
+                draw_circle(x + s - 4, y + 4, 9, g_theme.accent);
+                draw_sprite_c(dl.state == DLS_PAUSED ? sprites_pause_idx : sprites_download_idx, x + s - 4, y + 4, 11, C2D_Color32(255, 255, 255, 255));
+            }
+            return;
+        }
+    }
     if (img) {
         float pad = s * 0.1f;
         draw_image(img, x + pad, y + pad, s - 2 * pad, s - 2 * pad, 1.0f);
@@ -86,6 +103,26 @@ static void home_draw_top(Screen* s) {
     // wordmark
     draw_text("ShopBrew", 12 + stereo(1), 8, 0.62f, g_theme.accent_dark, ALIGN_LEFT);
     draw_text("homebrew shop", 14 + stereo(1), 28, 0.4f, g_theme.text_dim, ALIGN_LEFT);
+
+    if (store_loading() && g_catalog.count == 0) {
+        // first launch: friendly loading screen with a hopping bag
+        float hop = fabsf(sinf(g_time * 3.6f));
+        if (g_sprites) {
+            C2D_Image blob = C2D_SpriteSheetGetImage(g_sprites, sprites_blob_idx);
+            C2D_ImageTint t;
+            C2D_PlainImageTint(&t, C2D_Color32(120, 60, 0, 255), 1.0f);
+            float sw = 110 - hop * 40, sh = 20;
+            C2D_DrawImageAt(blob, 200 - sw / 2, 168 - sh / 2, 0.5f, &t, sw / 64.0f, sh / 64.0f);
+        }
+        bag3d_draw(200, 112 - hop * 34, 104, g_time * 1.4f, 0.0f, 0.4f);
+        char dots[4] = "...";
+        dots[(int)(g_time * 3) % 4 < 3 ? (int)(g_time * 3) % 4 + 1 : 3] = 0;
+        float tw = text_width("Loading the shop...", 0.62f);
+        draw_text("Loading the shop", 200 - tw / 2 + stereo(2), 190, 0.62f, g_theme.accent_dark, ALIGN_LEFT);
+        draw_text(dots, 200 - tw / 2 + text_width("Loading the shop", 0.62f) + stereo(2), 190, 0.62f, g_theme.accent_dark, ALIGN_LEFT);
+        draw_text_clip(store_status(), 200 + stereo(1), 214, 0.4f, g_theme.text_dim, TOP_W - 40, ALIGN_CENTER);
+        return;
+    }
 
     // 3D bag
     float yaw = g_settings.bag_anim ? g_time * 0.9f : 0.5f;
@@ -193,7 +230,15 @@ static void home_draw_bottom(Screen* s) {
     }
     if (store_loading()) draw_spinner(BOT_W - 18, chip_y + 10, 6, g_theme.accent);
 
-    if (nrows == 0) {
+    if (nrows == 0 && store_loading()) {
+        float cy = 140;
+        draw_rrect(30, cy - 44, BOT_W - 60, 96, 18, g_theme.card);
+        for (int i = 0; i < 3; i++) {
+            float b = fabsf(sinf(g_time * 5.0f - i * 0.6f));
+            draw_circle(BOT_W / 2 - 22 + i * 22, cy - 6 - b * 10, 7, color_lerp(g_theme.accent, g_theme.accent_light, i / 2.0f));
+        }
+        draw_text("Getting the latest apps", BOT_W / 2, cy + 18, 0.5f, g_theme.text, ALIGN_CENTER);
+    } else if (nrows == 0) {
         float y = HEADER_H + 60;
         for (int r = 0; r < 2; r++) {
             draw_shimmer(10, y + r * ROW_H, 90, 12, 6);

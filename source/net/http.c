@@ -332,7 +332,8 @@ Result http_perform(HttpRequest* req) {
     str_copy(curl_err, req->error, sizeof(curl_err));
     Result r2 = httpc_perform(req);
     log_write("curl failed for %s (%s), system HTTP fallback: %s", req->url, curl_err, R_SUCCEEDED(r2) ? "ok" : req->error);
-    return R_SUCCEEDED(r2) ? 0 : res;
+    if (R_SUCCEEDED(r2)) return 0;
+    return r2 == R_SB_HTTP ? r2 : res;  // a real HTTP error from the server is final
 }
 
 // ---------------------------------------------------------------- diagnostics
