@@ -2,6 +2,7 @@
 #include "util/errors.h"
 #include "util/settings.h"
 #include "util/util.h"
+#include "util/log.h"
 
 #include <curl/curl.h>
 #include <sys/socket.h>
@@ -10,11 +11,13 @@
 
 #define SOC_BUFFER_SIZE 0x100000
 #define CURL_BUFFER_SIZE (256 * 1024)
-#define SOCK_RCVBUF (256 * 1024)
+// The 3DS socket service carves socket buffers out of the shared SOC buffer, so keep this modest.
+#define SOCK_RCVBUF (64 * 1024)
 #define POOL_SIZE 4
 
 static u32* s_soc_buf;
 static bool s_soc_ok;
+static bool s_sslc_ok;
 static char* s_ca;
 static size_t s_ca_size;
 static char s_ua[64];
@@ -39,6 +42,9 @@ Result http_init(void) {
         return res;
     }
     s_soc_ok = true;
+    // mbedTLS on 3DS gets its entropy from sslcGenerateRandomData(), which needs an ssl:C session
+    s_sslc_ok = R_SUCCEEDED(sslcInit(0));
+    if (!s_sslc_ok) log_write("sslcInit failed: TLS randomness unavailable");
     curl_global_init(CURL_GLOBAL_DEFAULT);
     s_ca = file_read_all("romfs:/cacert.pem", &s_ca_size);
     return 0;
@@ -50,6 +56,7 @@ void http_exit(void) {
         s_pool[i] = NULL;
     }
     curl_global_cleanup();
+    if (s_sslc_ok) sslcExit();
     if (s_soc_ok) socExit();
     free(s_soc_buf);
     free(s_ca);
@@ -109,15 +116,18 @@ static size_t write_cb(char* ptr, size_t size, size_t nmemb, void* user) {
 static size_t header_cb(char* buf, size_t size, size_t nitems, void* user) {
     HttpRequest* req = user;
     size_t n = size * nitems;
-    if (n > 14 && !strncasecmp(buf, "Content-Range:", 14)) {
-        const char* slash = memchr(buf, '/', n);
-        if (slash && slash[1] != '*') req->total_size = strtoll(slash + 1, NULL, 10);
-    }
     if (n > 5 && !strncasecmp(buf, "HTTP/", 5)) {
         // new response (redirect hop): reset per-response state
         req->total_size = -1;
         const char* sp = memchr(buf, ' ', n);
         if (sp) req->last_status = strtol(sp + 1, NULL, 10);
+    } else if (n > 14 && !strncasecmp(buf, "Content-Range:", 14)) {
+        const char* slash = memchr(buf, '/', n);
+        if (slash && slash[1] != '*') req->total_size = strtoll(slash + 1, NULL, 10);
+    } else if (n > 15 && !strncasecmp(buf, "Content-Length:", 15) && req->total_size < 0) {
+        s64 cl = strtoll(buf + 15, NULL, 10);
+        if (req->last_status == 200) req->total_size = cl;
+        else if (req->last_status == 206) req->total_size = (s64)req->resume_from + cl;
     }
     return n;
 }
@@ -146,10 +156,9 @@ Result http_perform(HttpRequest* req) {
     curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(c, CURLOPT_MAXREDIRS, 10L);
     curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
-    curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
+    if (req->compressed) curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(c, CURLOPT_BUFFERSIZE, (long)CURL_BUFFER_SIZE);
     curl_easy_setopt(c, CURLOPT_TCP_KEEPALIVE, 1L);
-    curl_easy_setopt(c, CURLOPT_TCP_NODELAY, 1L);
     curl_easy_setopt(c, CURLOPT_SOCKOPTFUNCTION, sockopt_cb);
     curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 20L);
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 64L);
@@ -192,6 +201,10 @@ Result http_perform(HttpRequest* req) {
     if (cc == CURLE_OK) return 0;
     str_copy(req->error, errbuf[0] ? errbuf : curl_easy_strerror(cc), sizeof(req->error));
     if (req->cancel && *req->cancel) return R_SB_CANCELLED;
+    log_write("HTTP %s -> curl %d (HTTP %ld): %s", req->url, (int)cc, req->status, req->error);
+    if (cc == CURLE_PEER_FAILED_VERIFICATION || cc == CURLE_SSL_CONNECT_ERROR || cc == CURLE_SSL_CERTPROBLEM ||
+        cc == CURLE_SSL_CACERT_BADFILE || cc == CURLE_SSL_CIPHER)
+        return R_SB_TLS;
     if (cc == CURLE_HTTP_RETURNED_ERROR) return R_SB_HTTP;
     if (cc == CURLE_WRITE_ERROR) return R_SB_IO;
     if (cc == CURLE_RANGE_ERROR) return R_SB_UNSUPPORTED;
@@ -219,14 +232,22 @@ static size_t mem_write(const void* data, size_t len, void* user) {
 }
 
 Result http_get_buffer(const char* url, char** out, size_t* out_size, size_t max_size, volatile bool* cancel) {
+    return http_get_buffer_ex(url, out, out_size, max_size, cancel, NULL, 0);
+}
+
+Result http_get_buffer_ex(const char* url, char** out, size_t* out_size, size_t max_size, volatile bool* cancel, char* err, size_t errn) {
     MemSink m = {0};
     m.max = max_size ? max_size : 32 * 1024 * 1024;
     Result res = 0;
     for (int attempt = 0; attempt < 3; attempt++) {
         m.len = 0;
-        HttpRequest req = {.url = url, .write = mem_write, .user = &m, .cancel = cancel};
+        HttpRequest req = {.url = url, .write = mem_write, .user = &m, .cancel = cancel, .compressed = true};
         res = http_perform(&req);
-        if (R_SUCCEEDED(res) || res == R_SB_CANCELLED || res == R_SB_HTTP || res == R_SB_NO_WIFI) break;
+        if (err && errn) {
+            if (req.status >= 400) snprintf(err, errn, "HTTP %ld", req.status);
+            else str_copy(err, req.error, errn);
+        }
+        if (R_SUCCEEDED(res) || res == R_SB_CANCELLED || res == R_SB_HTTP || res == R_SB_NO_WIFI || res == R_SB_TLS) break;
         svcSleepThread((500000000LL) << attempt);
     }
     if (R_FAILED(res)) {

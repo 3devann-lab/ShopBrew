@@ -11,6 +11,7 @@ typedef struct {
     void* user;
     volatile bool* cancel;
     const char* accept;
+    bool compressed;           // allow gzip (metadata only; file downloads are size-checked)
     // filled in by http_perform
     long status;
     volatile long last_status;   // status line of the response currently streaming
@@ -27,5 +28,7 @@ bool http_online(void);
 Result http_perform(HttpRequest* req);
 // Downloads into a NUL-terminated malloc'd buffer.
 Result http_get_buffer(const char* url, char** out, size_t* out_size, size_t max_size, volatile bool* cancel);
+// Same, but also reports a human-readable error (curl message or HTTP status).
+Result http_get_buffer_ex(const char* url, char** out, size_t* out_size, size_t max_size, volatile bool* cancel, char* err, size_t errn);
 Result http_get_file(const char* url, const char* path, volatile bool* cancel);
 const char* http_user_agent(void);

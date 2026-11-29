@@ -127,18 +127,29 @@ class GltfBuilder:
         return len(self.g["materials"]) - 1
 
     def mesh(self, name, tris, material):
-        pos, uvs, nrm = [], [], []
+        # pycgfx only emits geometry for indexed primitives, so de-duplicate vertices
+        # and write a u16 index buffer.
+        pos, uvs, nrm, idx = [], [], [], []
+        seen = {}
         for tri in tris:
             for p, uv, n in tri:
-                pos += p
-                uvs += uv
-                nrm += n
+                key = (tuple(round(c, 5) for c in p), tuple(round(c, 5) for c in uv), tuple(round(c, 4) for c in n))
+                if key not in seen:
+                    seen[key] = len(seen)
+                    pos += p
+                    uvs += uv
+                    nrm += n
+                idx.append(seen[key])
+        assert len(seen) < 65536
         a_pos = self.accessor(pos, 3, "VEC3", True)
         a_nrm = self.accessor(nrm, 3, "VEC3")
         a_uv = self.accessor(uvs, 2, "VEC2")
+        view = self._view(struct.pack("<%dH" % len(idx), *idx), 34963)
+        self.g["accessors"].append({"bufferView": view, "componentType": 5123, "count": len(idx), "type": "SCALAR"})
+        a_idx = len(self.g["accessors"]) - 1
         self.g["meshes"].append({
             "name": name,
-            "primitives": [{"attributes": {"POSITION": a_pos, "NORMAL": a_nrm, "TEXCOORD_0": a_uv}, "material": material}],
+            "primitives": [{"attributes": {"POSITION": a_pos, "NORMAL": a_nrm, "TEXCOORD_0": a_uv}, "indices": a_idx, "material": material}],
         })
         return len(self.g["meshes"]) - 1
 

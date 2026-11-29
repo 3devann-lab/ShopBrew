@@ -52,7 +52,7 @@ jobs:
 
       - name: Regenerate assets (3D banner, icon, audio) and build .cia/.3dsx
         shell: bash
-        run: ./tools/ci_build.sh "${{ steps.ver.outputs.version }}"
+        run: ./tools/ci_build.sh "${{ steps.ver.outputs.version }}" "${{ github.run_number }}"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

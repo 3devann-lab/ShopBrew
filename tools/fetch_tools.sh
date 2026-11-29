@@ -25,9 +25,12 @@ if [ "$(git -C "$T/pycgfx" rev-parse HEAD 2>/dev/null || true)" != "$PYCGFX_COMM
     git -C "$T/pycgfx" fetch -q --depth 1 "$PYCGFX_REPO" "$PYCGFX_COMMIT"
     git -C "$T/pycgfx" checkout -q FETCH_HEAD
 fi
+# romfs/cacert.pem = pinned Mozilla bundle + ISRG Gen-Y roots (tools/extra-roots.pem)
 CA="$ROOT/romfs/cacert.pem"
-if [ ! -f "$CA" ] || ! echo "$CACERT_SHA256  $CA" | sha256sum -c - >/dev/null 2>&1; then
-    curl -fsSL --retry 4 -o "$CA" "$CACERT_URL"
-    echo "$CACERT_SHA256  $CA" | sha256sum -c -
+MOZ="$T/cacert-mozilla.pem"
+if [ ! -f "$MOZ" ] || ! echo "$CACERT_SHA256  $MOZ" | sha256sum -c - >/dev/null 2>&1; then
+    curl -fsSL --retry 4 -o "$MOZ" "$CACERT_URL"
+    echo "$CACERT_SHA256  $MOZ" | sha256sum -c -
 fi
+cat "$MOZ" "$ROOT/tools/extra-roots.pem" > "$CA.tmp" && mv "$CA.tmp" "$CA"
 echo "tools ready in $T"

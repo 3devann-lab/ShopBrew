@@ -66,6 +66,7 @@ void store_exit(void);
 // Async refresh from all repositories (network if available, otherwise cache).
 void store_refresh(void);
 bool store_loading(void);
+void store_tick(void);
 const char* store_status(void);
 u32 store_generation(void);
 

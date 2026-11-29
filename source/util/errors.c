@@ -18,6 +18,7 @@ static const KnownResult s_known[] = {
     {R_SB_NETWORK, "Could not reach the server. Check your Wi-Fi connection."},
     {R_SB_UNSUPPORTED, "This kind of file or action is not supported."},
     {R_SB_EXTRACT, "Extracting the archive failed. It may be damaged or use an unsupported format."},
+    {R_SB_TLS, "The secure connection failed (certificate or TLS error). Check the 3DS clock is correct, or turn off \"Verify TLS certificates\" in Settings."},
     {R_SB_NO_WIFI, "You are not connected to the internet. Connect to Wi-Fi and try again."},
     {(Result)0xC8E083BC, "Not enough free space to install this title."},
     {(Result)0xD8A083FA, "The title is already installed at a newer version."},

@@ -30,6 +30,10 @@ VERSION_MINOR	?=	0
 VERSION_MICRO	?=	0
 VERSION			?=	$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_MICRO)
 GITHUB_REPO		?=	3devann-lab/ShopBrew
+# CIA title version fields (limits: 63.63.15); CI derives these from the build number
+CIA_MAJOR		?=	$(VERSION_MAJOR)
+CIA_MINOR		?=	$(VERSION_MINOR)
+CIA_MICRO		?=	$(VERSION_MICRO)
 
 ASSETS		:=	build/assets
 TOOLS_DIR	?=	build/tools
@@ -121,7 +125,7 @@ cia: 3dsx
 	@test -f $(ASSETS)/banner.bnr || ./tools/build_assets.sh
 	$(MAKEROM) -f cia -o $(TARGET).cia -elf $(TARGET).elf -rsf app.rsf \
 		-icon $(ASSETS)/icon.smdh -banner $(ASSETS)/banner.bnr -exefslogo -target t \
-		-DAPP_ROMFS=$(ROMFS) -major $(VERSION_MAJOR) -minor $(VERSION_MINOR) -micro $(VERSION_MICRO)
+		-DAPP_ROMFS=$(ROMFS) -major $(CIA_MAJOR) -minor $(CIA_MINOR) -micro $(CIA_MICRO)
 	@echo built ... $(TARGET).cia
 
 $(BUILD):
@@ -146,7 +150,9 @@ $(GFXBUILD)/%.t3x	$(BUILD)/%.h	:	%.t3s
 #---------------------------------------------------------------------------------
 else
 
-$(OUTPUT).3dsx	:	$(OUTPUT).elf $(_3DSXDEPS)
+ROMFS_FILES	:=	$(shell find $(TOPDIR)/$(ROMFS) -type f 2>/dev/null)
+
+$(OUTPUT).3dsx	:	$(OUTPUT).elf $(_3DSXDEPS) $(ROMFS_FILES)
 
 $(OFILES_SOURCES) : $(HFILES)
 

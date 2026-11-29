@@ -145,13 +145,13 @@ make cia                                # ShopBrew.cia (needs build/assets/banne
 make DEBUG=1                            # with the FPS/memory overlay
 ```
 
-All external tools are pinned with SHA-256 checksums in `tools/versions.env`: makerom 0.18.4, bannertool 1.2.2, pycgfx (by commit) and the curl CA bundle.
+All external tools are pinned with SHA-256 checksums in `tools/versions.env`: makerom 0.18.4, bannertool 1.2.2, pycgfx (by commit) and the curl CA bundle (2026-11-05).
 
 ### CI and releases
 
 `.github/workflows/build.yml` builds every push and pull request in the pinned devkitARM container, regenerates all assets, and uploads the `.cia` and `.3dsx` as artifacts.
 
-**Every push to `main` publishes a GitHub Release** with `ShopBrew.cia` and `ShopBrew.3dsx` attached. It is versioned `MAJOR.MINOR.<run number>` (major/minor come from the `Makefile`) and tagged `vMAJOR.MINOR.<run number>`. The in-app updater installs the newest release, so merging to `main` is all it takes to ship an update.
+**Every push to `main` publishes a GitHub Release** with `ShopBrew.cia` and `ShopBrew.3dsx` attached. It is versioned `MAJOR.MINOR.<run number>` (major/minor come from the `Makefile`; the CIA's internal title version encodes the run number too, because makerom caps the micro version at 15) and tagged `vMAJOR.MINOR.<run number>`. The in-app updater installs the newest release, so merging to `main` is all it takes to ship an update.
 
 Pushing your own tag like `v2.0.0` also publishes a release with that exact version. Bump `VERSION_MAJOR` / `VERSION_MINOR` in the `Makefile` afterwards so later automatic releases keep counting upward from it.
 
@@ -170,9 +170,14 @@ Official 3DS titles use a CBMD banner that embeds an LZ11-compressed **CGFX** sc
 
 If the CGFX ever goes over the HOME Menu's 512 KB limit (or `FLAT_BANNER=1` is set), the script falls back to a flat 256×128 banner rendered from the same model by `tools/model/render.py`.
 
-The CBMD/CGFX output is checked structurally at build time. I haven't been able to look at it on a HOME Menu yet, because emulators need a system NAND dump to run the HOME Menu. If the banner looks wrong on hardware, `FLAT_BANNER=1 ./tools/build_assets.sh` produces the flat fallback.
+pycgfx only writes geometry for **indexed** glTF primitives, so `gen_bag.py` de-duplicates vertices and exports a 16-bit index buffer. Earlier builds exported plain triangle lists, which produced a banner with nothing to draw. If the banner still looks wrong on your console, `FLAT_BANNER=1 ./tools/build_assets.sh` produces the flat fallback.
 
 The 48×48 HOME icon (`assets/images/icon.png`) and every UI glyph are drawn by `tools/gfx/gen_images.py`.
+
+## Troubleshooting
+
+- **"Store unavailable" / no store data**: the home screen shows the exact error, and every network failure is written to `sdmc:/3ds/ShopBrew/log.txt`. ShopBrew retries automatically every 15 seconds while you're online, or you can tap **Refresh**. If the error mentions certificates, check the console's date and time, or turn off **Verify TLS certificates** in Settings.
+- **Certificates**: HTTPS uses mbedTLS with a pinned Mozilla CA bundle plus ISRG's newer "Generation Y" roots (`tools/extra-roots.pem`). Those roots let the 3DS verify Let's Encrypt's 2026 certificates even when a server doesn't send the cross-signed chain.
 
 ## Project layout
 
