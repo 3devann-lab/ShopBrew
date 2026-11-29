@@ -141,7 +141,7 @@ static const char* button_label(Detail* d, StoreEntry* e, char* buf, size_t n) {
     if (!e->download_count) return "No downloads";
     if (e->update) return "Update";
     if (e->installed) return "Download again";
-    return "Download";
+    return "Free Download";
 }
 
 static void detail_draw_bottom(Screen* s) {

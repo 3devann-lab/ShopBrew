@@ -1,6 +1,6 @@
 # ShopBrew
 
-A homebrew app store **and** full title manager for the Nintendo 3DS, with a bright, bouncy shop-style UI and a live stereoscopic 3D shopping bag. It runs at 60 fps.
+A homebrew app store **and** full title manager for the Nintendo 3DS. It has a bright white-and-orange shop UI inspired by the 3DS eShop and a live stereoscopic 3D shopping bag. It runs at 60 fps.
 
 | Home | App details | Manage hub | Files |
 |---|---|---|---|
@@ -12,7 +12,7 @@ A homebrew app store **and** full title manager for the Nintendo 3DS, with a bri
 
 **Store**
 - Browses [Universal-DB](https://db.universal-team.net) plus any UniStore repositories you add. You can add, remove and reorder repositories in Settings.
-- Rows for Games, Emulators, Utilities and Themes, with an auto-scrolling featured carousel. Search uses the system keyboard and has category filters.
+- eShop-style home: category tabs (Featured, Games, Emulators, Utilities, Themes) over one big snapping shelf of app tiles, a toolbar at the bottom, and a large info panel for the selected app on the top screen (screenshot, developer, version, stars and a 'Free' price tag). The Featured shelf drifts along by itself when idle. Search uses the system keyboard and has category filters.
 - While an app downloads, its icon builds itself up from blocks that pop in from the bottom with rising pips, then shines when it's done. This shows on the detail page, the download list and the home tiles.
 - Detail pages show the icon, a screenshot carousel, the description, version, size, author, license and release notes, plus a big Download button that fills up as it progresses.
 - *Installed* and *Update available* badges. Titles are matched by title ID through AM, installs made by ShopBrew are tracked, and `installed_files` are checked.

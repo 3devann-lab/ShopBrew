@@ -52,7 +52,7 @@ typedef struct {
     int source_count;
     int* by_cat[CAT_COUNT];
     int cat_count[CAT_COUNT];
-    int featured[8];
+    int featured[12];
     int featured_count;
 } Catalog;
 

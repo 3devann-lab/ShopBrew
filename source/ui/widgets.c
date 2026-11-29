@@ -22,25 +22,24 @@ void bg_top_draw(void) {
             b->x = (i * 97) % TOP_W;
             b->y = (i * 53) % SCR_H;
             b->z = (i % 3) - 1;
-            b->r = 6 + (i * 7) % 18;
-            b->speed = 6 + (i % 5) * 3;
+            b->r = 10 + (i * 7) % 26;
+            b->speed = 5 + (i % 5) * 2;
             b->phase = i * 0.7f;
         }
         s_bubbles_init = true;
     }
     for (int i = 0; i < (int)ARRAY_LEN(s_bubbles); i++) {
         Bubble* b = &s_bubbles[i];
-        float y = fmodf(b->y - g_time * b->speed + SCR_H * 10, SCR_H + 60) - 30;
-        float x = b->x + sinf(g_time * 0.6f + b->phase) * 10 + stereo(b->z * 4.0f);
-        draw_circle(x, y, b->r, color_alpha(C2D_Color32(255, 255, 255, 255), 0.22f + 0.1f * b->z));
+        float y = fmodf(b->y - g_time * b->speed + SCR_H * 10, SCR_H + 80) - 40;
+        float x = b->x + sinf(g_time * 0.5f + b->phase) * 12 + stereo(b->z * 4.0f);
+        draw_circle(x, y, b->r, color_alpha(g_theme.accent, 0.035f + 0.015f * b->z));
     }
 }
 
 void bg_bottom_draw(void) {
-    draw_grad_v(0, 0, BOT_W, SCR_H, g_theme.bg_bottom, color_lerp(g_theme.bg_bottom, g_theme.bg_stripe, 0.6f));
-    float off = fmodf(g_time * 6.0f, 24.0f);
-    for (float x = -SCR_H - 24 + off; x < BOT_W; x += 24)
-        draw_line(x, SCR_H, x + SCR_H, 0, 7, color_alpha(g_theme.bg_stripe, 0.35f));
+    draw_grad_v(0, 0, BOT_W, SCR_H, g_theme.bg_bottom, color_lerp(g_theme.bg_bottom, g_theme.bg_stripe, 0.8f));
+    // fine horizontal pinstripes
+    for (float y = 1; y < SCR_H; y += 4) draw_rect(0, y, BOT_W, 1, color_alpha(g_theme.bg_stripe, 0.55f));
 }
 
 bool icon_button(float cx, float cy, float r, int icon, u32 bg, u32 fg) {
@@ -58,21 +57,23 @@ bool icon_button(float cx, float cy, float r, int icon, u32 bg, u32 fg) {
 int header_bar(const char* title, bool back) {
     int action = HDR_NONE;
     bool live = !screen_transitioning() && !g_in.consumed;
-    draw_rect(0, HEADER_H, BOT_W, 3, C2D_Color32(0, 0, 0, 22));
-    draw_grad_v(0, 0, BOT_W, HEADER_H, color_lerp(g_theme.header, C2D_Color32(255, 255, 255, 255), 0.12f), g_theme.header);
+    draw_rect(0, HEADER_H + 2, BOT_W, 3, C2D_Color32(0, 0, 0, 16));
+    draw_grad_v(0, 0, BOT_W, HEADER_H, g_theme.header, color_lerp(g_theme.header, g_theme.bg_stripe, 0.9f));
+    draw_rect(0, HEADER_H, BOT_W, 2, g_theme.accent);
     u32 fg = g_theme.header_text;
+    u32 bbg = color_alpha(g_theme.accent, 0.13f);
     float x = 6;
     if (back) {
-        if (icon_button(18, HEADER_H / 2, 13, sprites_back_idx, color_alpha(C2D_Color32(255, 255, 255, 255), 0.18f), fg)) action = HDR_BACK;
+        if (icon_button(18, HEADER_H / 2, 13, sprites_back_idx, bbg, g_theme.accent)) action = HDR_BACK;
         x = 36;
     } else {
-        draw_sprite_c(sprites_bag_idx, 18, HEADER_H / 2, 20, fg);
+        draw_sprite_c(sprites_bag_idx, 18, HEADER_H / 2, 20, g_theme.accent);
         x = 34;
     }
     draw_text_clip(title, x, 7, 0.55f, fg, 150, ALIGN_LEFT);
 
     float bx = BOT_W - 18;
-    u32 bbg = color_alpha(C2D_Color32(255, 255, 255, 255), 0.18f);
+    fg = g_theme.accent;
     if (icon_button(bx, HEADER_H / 2, 12, sprites_manage_idx, bbg, fg)) action = HDR_MANAGE;
     bx -= 30;
     if (icon_button(bx, HEADER_H / 2, 12, sprites_download_idx, bbg, fg)) action = HDR_DOWNLOADS;

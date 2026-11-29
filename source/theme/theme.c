@@ -9,7 +9,7 @@ Theme g_theme;
 #define RGB(h) ((u32)((((h) >> 16) & 0xFF) | ((((h) >> 8) & 0xFF) << 8) | (((h) & 0xFF) << 16) | 0xFF000000u))
 
 const AccentPreset g_accents[] = {
-    {"Tangerine", RGB(0xFF8A00)},
+    {"Shop Orange", RGB(0xF7811E)},
     {"Berry", RGB(0xE8457C)},
     {"Ocean", RGB(0x1E9BE8)},
     {"Leaf", RGB(0x3DB24B)},
@@ -46,9 +46,10 @@ u32 color_scale(u32 c, float k) {
 
 static void set_accent(u32 c) {
     g_theme.accent = c;
-    g_theme.accent_dark = color_scale(c, 0.78f);
-    g_theme.accent_light = color_lerp(c, RGB(0xFFFFFF), 0.55f);
-    g_theme.header = c;
+    g_theme.accent_dark = color_scale(c, 0.82f);
+    g_theme.accent_light = color_lerp(c, RGB(0xFFFFFF), 0.6f);
+    g_theme.header = RGB(0xFFFFFF);
+    g_theme.header_text = g_theme.accent_dark;
 }
 
 void theme_apply_accent(int idx) {
@@ -79,15 +80,15 @@ static void json_color(cJSON* root, const char* key, u32* dst) {
 
 void theme_load(void) {
     memset(&g_theme, 0, sizeof(g_theme));
-    g_theme.bg_top = RGB(0xFFF7EE);
-    g_theme.bg_top2 = RGB(0xFFE0BD);
-    g_theme.bg_bottom = RGB(0xF4F1EE);
-    g_theme.bg_stripe = RGB(0xEBE6E1);
+    // bright white / light grey shop look with orange accents
+    g_theme.bg_top = RGB(0xFFFFFF);
+    g_theme.bg_top2 = RGB(0xE9E9EB);
+    g_theme.bg_bottom = RGB(0xFAFAFA);
+    g_theme.bg_stripe = RGB(0xEDEDEF);
     g_theme.card = RGB(0xFFFFFF);
-    g_theme.card_border = RGB(0xE4DED8);
-    g_theme.header_text = RGB(0xFFFFFF);
-    g_theme.text = RGB(0x3B3631);
-    g_theme.text_dim = RGB(0x8E867E);
+    g_theme.card_border = RGB(0xDDDDE0);
+    g_theme.text = RGB(0x333333);
+    g_theme.text_dim = RGB(0x8C8C90);
     g_theme.text_on_accent = RGB(0xFFFFFF);
     g_theme.good = RGB(0x3DB24B);
     g_theme.warn = RGB(0xF2A900);
@@ -95,7 +96,7 @@ void theme_load(void) {
     g_theme.shadow = C2D_Color32(60, 40, 20, 255);
     g_theme.radius = 12.0f;
     s_json_accent = false;
-    set_accent(g_accents[0].color);
+    set_accent(g_accents[CLAMP(g_settings.accent, 0, g_accent_count - 1)].color);
 
     str_copy(g_theme.bgm_path, "romfs:/audio/bgm.ogg", sizeof(g_theme.bgm_path));
     str_copy(g_theme.sfx_dir, "romfs:/audio/sfx", sizeof(g_theme.sfx_dir));
@@ -134,5 +135,4 @@ void theme_load(void) {
             cJSON_Delete(root);
         }
     }
-    if (!s_json_accent) theme_apply_accent(g_settings.accent);
 }
