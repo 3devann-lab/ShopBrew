@@ -32,3 +32,5 @@ Result http_get_buffer(const char* url, char** out, size_t* out_size, size_t max
 Result http_get_buffer_ex(const char* url, char** out, size_t* out_size, size_t max_size, volatile bool* cancel, char* err, size_t errn);
 Result http_get_file(const char* url, const char* path, volatile bool* cancel);
 const char* http_user_agent(void);
+// Step-by-step connectivity check (Wi-Fi, DNS, TCP, HTTPS via curl and the system service).
+void http_diagnose(char* out, size_t n);

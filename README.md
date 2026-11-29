@@ -176,7 +176,8 @@ The 48×48 HOME icon (`assets/images/icon.png`) and every UI glyph are drawn by 
 
 ## Troubleshooting
 
-- **"Store unavailable" / no store data**: the home screen shows the exact error, and every network failure is written to `sdmc:/3ds/ShopBrew/log.txt`. ShopBrew retries automatically every 15 seconds while you're online, or you can tap **Refresh**. If the error mentions certificates, check the console's date and time, or turn off **Verify TLS certificates** in Settings.
+- **"Store unavailable", no store data, or the update check fails**: open **Settings → Network test**. It checks each step (Wi-Fi, DNS, TCP, HTTPS through curl with and without certificate checks, HTTPS through the system HTTP service, and the console clock) and shows where it breaks. The home screen also shows the exact store error, and every network failure is written to `sdmc:/3ds/ShopBrew/log.txt`. ShopBrew retries an empty store every 15 seconds while you're online.
+- **System HTTP fallback**: if curl can't connect at all, ShopBrew retries the request through the 3DS's built-in HTTP service, the same one FBI uses. It is slower, and like FBI it can't check certificates, so it's only used when curl fails.
 - **Certificates**: HTTPS uses mbedTLS with a pinned Mozilla CA bundle plus ISRG's newer "Generation Y" roots (`tools/extra-roots.pem`). Those roots let the 3DS verify Let's Encrypt's 2026 certificates even when a server doesn't send the cross-signed chain.
 
 ## Project layout
