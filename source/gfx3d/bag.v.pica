@@ -1,0 +1,59 @@
+; ShopBrew bag: per-vertex lighting (cheap enough for old 3DS)
+.fvec projection[4], modelView[4]
+.fvec lightDir, lightClr, ambient, rimClr
+
+.constf myconst(0.0, 1.0, -1.0, 0.5)
+.alias zeros myconst.xxxx
+.alias ones  myconst.yyyy
+
+.out outpos position
+.out outtc0 texcoord0
+.out outclr color
+
+.alias inpos v0
+.alias intex v1
+.alias innrm v2
+
+.proc main
+    mov r0.xyz, inpos
+    mov r0.w, ones
+
+    dp4 r1.x, modelView[0], r0
+    dp4 r1.y, modelView[1], r0
+    dp4 r1.z, modelView[2], r0
+    mov r1.w, ones
+
+    dp4 outpos.x, projection[0], r1
+    dp4 outpos.y, projection[1], r1
+    dp4 outpos.z, projection[2], r1
+    dp4 outpos.w, projection[3], r1
+
+    mov outtc0, intex
+
+    ; view-space normal
+    mov r2.xyz, innrm
+    mov r2.w, zeros
+    dp3 r3.x, modelView[0], r2
+    dp3 r3.y, modelView[1], r2
+    dp3 r3.z, modelView[2], r2
+    dp3 r4.x, r3, r3
+    rsq r4.x, r4.x
+    mul r3.xyz, r3.xyz, r4.xxx
+
+    ; diffuse
+    dp3 r5.x, lightDir, r3
+    max r5.x, zeros, r5.x
+    mul r6, lightClr, r5.xxxx
+    add r6, ambient, r6
+
+    ; soft rim light from the facing ratio
+    add r7.x, ones, -r3.z
+    mul r7.x, r7.x, r7.x
+    mul r8, rimClr, r7.xxxx
+    add r6, r6, r8
+
+    min r6, ones, r6
+    mov r6.w, ones
+    mov outclr, r6
+    end
+.end

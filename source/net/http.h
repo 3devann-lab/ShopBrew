@@ -1,0 +1,31 @@
+#pragma once
+#include "common.h"
+
+// Return the number of bytes consumed; anything else aborts the transfer.
+typedef size_t (*HttpWriteFn)(const void* data, size_t len, void* user);
+
+typedef struct {
+    const char* url;
+    u64 resume_from;           // sends Range: bytes=N- when > 0
+    HttpWriteFn write;
+    void* user;
+    volatile bool* cancel;
+    const char* accept;
+    // filled in by http_perform
+    long status;
+    volatile long last_status;   // status line of the response currently streaming
+    s64 content_length;        // of this response body, -1 if unknown
+    s64 total_size;            // full resource size when known (from Content-Range)
+    bool range_honoured;
+    u64 received;
+    char error[128];
+} HttpRequest;
+
+Result http_init(void);
+void http_exit(void);
+bool http_online(void);
+Result http_perform(HttpRequest* req);
+// Downloads into a NUL-terminated malloc'd buffer.
+Result http_get_buffer(const char* url, char** out, size_t* out_size, size_t max_size, volatile bool* cancel);
+Result http_get_file(const char* url, const char* path, volatile bool* cancel);
+const char* http_user_agent(void);
