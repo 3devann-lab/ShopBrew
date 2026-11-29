@@ -43,6 +43,8 @@ void draw_image_rounded_bg(const C2D_Image* img, float x, float y, float w, floa
 void draw_shimmer(float x, float y, float w, float h, float r);
 void draw_progress(float x, float y, float w, float h, float p, u32 bg, u32 fg);
 void draw_spinner(float cx, float cy, float r, u32 c);
+// Same spinner, with a soft tick on every step (use for the main loading indicator on screen).
+void draw_spinner_ticking(float cx, float cy, float r, u32 c);
 void draw_check(float x, float y, float s, bool on);
 void draw_pill(const char* text, float x, float y, float size, u32 bg, u32 fg);
 

@@ -367,7 +367,7 @@ void dialog_draw_bottom(void) {
             LightLock_Unlock(&s_prog_lock);
             draw_text_clip(txt, x + 14, y + 44, 0.45f, dim, w - 28, ALIGN_LEFT);
             if (p >= 0) draw_progress(x + 14, y + 66, w - 28, 10, p, color_alpha(g_theme.bg_stripe, a), color_alpha(g_theme.accent, a));
-            else draw_spinner(x + w / 2, y + 72, 8, g_theme.accent);
+            else draw_spinner_ticking(x + w / 2, y + 72, 10, g_theme.accent);
             if (d->destructive) button(x + w / 2 - 60, by + 4, 120, 28, s_prog_cancel ? "Cancelling" : "Cancel", color_alpha(g_theme.bg_stripe, a), text, false);
         }
         C2D_ViewReset();

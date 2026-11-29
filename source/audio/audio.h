@@ -12,6 +12,7 @@ typedef enum {
     SFX_TOAST,
     SFX_BLOCK,
     SFX_LOADING,
+    SFX_TICK,
     SFX_COUNT
 } Sfx;
 

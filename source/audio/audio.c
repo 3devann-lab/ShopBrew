@@ -22,7 +22,7 @@ typedef struct {
 
 static bool s_ok;
 static Sound s_sfx[SFX_COUNT];
-static const char* s_sfx_names[SFX_COUNT] = {"move", "click", "select", "back", "pop", "chime", "error", "toast", "block", "loading"};
+static const char* s_sfx_names[SFX_COUNT] = {"move", "click", "select", "back", "pop", "chime", "error", "toast", "block", "loading", "tick"};
 static int s_next_sfx;
 static float s_sfx_vol = 0.8f, s_music_vol = 0.6f;
 static int s_loop_sfx = -1;

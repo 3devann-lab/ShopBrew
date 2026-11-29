@@ -29,6 +29,8 @@ typedef struct {
     char key[32];
 } Title;
 
+typedef struct TitleJob TitleJob;
+
 typedef struct {
     Title* all;
     int all_count;
@@ -40,16 +42,18 @@ typedef struct {
     char filter[64];
     u32 token;
     char card[160];
+    TitleJob* job;  // in-flight listing (for the progress bar); cleared before it is freed
 } Titles;
 
-typedef struct {
+struct TitleJob {
     u32 token;
     Titles* t;
     Title* list;
     int count, cap;
     bool advanced;
     char card[160];
-} TitleJob;
+    volatile int done, total;
+};
 
 static bool is_user(u64 tid) {
     u32 hi = tid >> 32;
@@ -96,6 +100,10 @@ static void list_work(void* arg) {
     TitleJob* j = arg;
     Smdh* smdh = malloc(sizeof(Smdh));
     if (!smdh) return;
+    u32 c_sd = 0, c_nand = 0;
+    AM_GetTitleCount(MEDIATYPE_SD, &c_sd);
+    AM_GetTitleCount(MEDIATYPE_NAND, &c_nand);
+    j->total = (int)(c_sd + c_nand) + 1;
     bool inserted = false;
     FS_CardType ct;
     if (R_SUCCEEDED(FSUSER_CardSlotIsInserted(&inserted)) && inserted && R_SUCCEEDED(FSUSER_GetCardType(&ct))) {
@@ -137,6 +145,7 @@ static void list_work(void* arg) {
             }
         }
     }
+    j->done = 1;
     FS_MediaType media[2] = {MEDIATYPE_SD, MEDIATYPE_NAND};
     for (int m = 0; m < 2; m++) {
         u32 count = 0;
@@ -145,6 +154,7 @@ static void list_work(void* arg) {
         u32 read = 0;
         if (ids && R_SUCCEEDED(AM_GetTitleList(&read, media[m], count, ids))) {
             for (u32 i = 0; i < read; i++) {
+                j->done++;
                 bool sys = !is_user(ids[i]);
                 if (sys && !j->advanced) continue;
                 Title* t = push(j);
@@ -209,6 +219,7 @@ static void list_done(void* arg) {
     TitleJob* j = arg;
     if (alive_check(j->token)) {
         Titles* t = j->t;
+        if (t->job == j) t->job = NULL;
         free_titles(t->all, t->all_count);
         t->all = j->list;
         t->all_count = j->count;
@@ -228,6 +239,7 @@ static void reload(Titles* t) {
     j->t = t;
     j->advanced = g_settings.advanced;
     t->loading = true;
+    t->job = j;
     jobs_submit(list_work, list_done, j);
 }
 
@@ -465,7 +477,7 @@ static void draw_top(Screen* s) {
 static void draw_bottom(Screen* s) {
     Titles* t = s->data;
     bg_bottom_draw();
-    if (t->loading && !t->all_count) draw_spinner(BOT_W / 2, 140, 12, g_theme.accent);
+    if (t->loading && !t->all_count) loading_card("Reading installed titles", t->job ? t->job->done : 0, t->job ? t->job->total : 0);
     else listview_draw(&t->lv);
     draw_rect(0, HEADER_H, BOT_W, 34, g_theme.bg_bottom);
     int sort = t->sort;

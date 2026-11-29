@@ -4,6 +4,7 @@
 #include "theme/theme.h"
 #include "audio/audio.h"
 #include "net/dlqueue.h"
+#include "util/util.h"
 #include "ui/screen.h"
 
 typedef struct {
@@ -97,6 +98,26 @@ int header_bar(const char* title, bool back) {
     }
     if (action != HDR_NONE && !screen_transitioning()) screen_post_header_action(action);
     return action;
+}
+
+void loading_card(const char* label, int done, int total) {
+    float w = 250, h = total > 0 ? 92 : 72;
+    float x = (BOT_W - w) / 2, y = HEADER_H + (SCR_H - HEADER_H - h) / 2;
+    draw_shadow(x, y, w, h, 16, 1.0f);
+    draw_rrect(x, y, w, h, 16, g_theme.card);
+    draw_spinner_ticking(x + 32, y + 34, 16, g_theme.accent);
+    draw_text_clip(label, x + 58, y + 18, 0.5f, g_theme.text, w - 70, ALIGN_LEFT);
+    char sub[48];
+    if (total > 0) snprintf(sub, sizeof(sub), "%d of %d", MIN(done, total), total);
+    else if (done > 0) snprintf(sub, sizeof(sub), "%d found", done);
+    else str_copy(sub, "Please wait", sizeof(sub));
+    draw_text(sub, x + 58, y + 38, 0.42f, g_theme.text_dim, ALIGN_LEFT);
+    if (total > 0) {
+        static float shown;
+        float p = (float)MIN(done, total) / total;
+        shown = p < shown ? p : approach(shown, p, 10.0f, g_dt);
+        draw_progress(x + 16, y + h - 24, w - 32, 10, shown, g_theme.bg_stripe, g_theme.accent);
+    }
 }
 
 bool button(float x, float y, float w, float h, const char* label, int icon, u32 bg, u32 fg) {

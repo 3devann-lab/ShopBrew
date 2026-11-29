@@ -90,7 +90,7 @@ Put overrides in `sdmc:/3ds/ShopBrew/theme/`:
 ```
 theme/
   bgm.ogg          looping background music (Ogg Vorbis)
-  sfx/             move, click, select, back, pop, chime, error, toast, block, loading (.wav, 16-bit PCM)
+  sfx/             move, click, select, back, pop, chime, error, toast, block, loading, tick (.wav, 16-bit PCM)
   theme.json
 ```
 
@@ -112,6 +112,7 @@ Only the original default theme ships. Its music, sounds and art are all generat
 
 - `theme/bgm.ogg`: the shop music (loops).
 - `theme/sfx/loading.wav`: loops while the shop loads (the music is turned down meanwhile).
+- `theme/sfx/tick.wav`: plays on each step of the loading spinner (keep it very short).
 - `theme/sfx/block.wav`: the short "pip" as each block of a downloading app's icon pops in. It is pitched up as the download progresses, so a short, high sound works best.
 
 ## Remote / network install

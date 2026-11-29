@@ -69,6 +69,7 @@ typedef struct {
     u64 free_bytes, total_bytes;
     float space_t;
     u32 token;
+    void* job;  // in-flight ListJob (progress); cleared before it is freed
 } Browser;
 
 typedef struct {
@@ -77,7 +78,7 @@ typedef struct {
     int gen;
     char path[768];
     FEntry* entries;
-    int count;
+    volatile int count;
 } ListJob;
 
 static FileType type_of(const char* name, bool dir) {
@@ -132,6 +133,7 @@ static void list_work(void* arg) {
 static void list_done(void* arg) {
     ListJob* j = arg;
     Browser* b = j->b;
+    if (alive_check(j->token) && b->job == j) b->job = NULL;
     if (alive_check(j->token) && j->gen == b->list_gen) {
         free(b->entries);
         b->entries = j->entries;
@@ -154,6 +156,7 @@ static void refresh(Browser* b) {
     j->gen = ++b->list_gen;
     str_copy(j->path, b->path, sizeof(j->path));
     b->loading = true;
+    b->job = j;
     jobs_submit(list_work, list_done, j);
 }
 
@@ -784,7 +787,7 @@ static void b_draw_top(Screen* s) {
 static void b_draw_bottom(Screen* s) {
     Browser* b = s->data;
     bg_bottom_draw();
-    if (b->loading && !b->count) draw_spinner(BOT_W / 2, 130, 12, g_theme.accent);
+    if (b->loading && !b->count) loading_card("Reading folder", b->job ? ((ListJob*)b->job)->count : 0, 0);
     else listview_draw(&b->lv);
     draw_rect(0, SCR_H - FOOT, BOT_W, FOOT, g_theme.card);
     struct {

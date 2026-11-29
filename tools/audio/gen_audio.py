@@ -245,6 +245,11 @@ def make_sfx(out):
     # block "pip" for the download fill animation (pitched up in-app as progress grows)
     write_wav(os.path.join(out, "block.wav"), sweep(1150, 1500, 0.05, 0.018, sr) * 0.55, sr)
     write_wav(os.path.join(out, "loading.wav"), make_loading_loop(sr), sr)
+    # soft woody tick for the loading spinner (one per spinner step)
+    n = int(0.025 * sr)
+    t = np.arange(n) / sr
+    tick = (np.sin(2 * np.pi * 2100 * t) * 0.6 + np.sin(2 * np.pi * 3300 * t) * 0.25) * exp_decay(n, 0.0035, sr)
+    write_wav(os.path.join(out, "tick.wav"), tick * 0.32, sr)
 
 
 def make_loading_loop(sr):

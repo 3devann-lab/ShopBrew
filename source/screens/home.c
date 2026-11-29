@@ -232,12 +232,8 @@ static void home_draw_bottom(Screen* s) {
 
     if (nrows == 0 && store_loading()) {
         float cy = 140;
-        draw_rrect(30, cy - 44, BOT_W - 60, 96, 18, g_theme.card);
-        for (int i = 0; i < 3; i++) {
-            float b = fabsf(sinf(g_time * 5.0f - i * 0.6f));
-            draw_circle(BOT_W / 2 - 22 + i * 22, cy - 6 - b * 10, 7, color_lerp(g_theme.accent, g_theme.accent_light, i / 2.0f));
-        }
-        draw_text("Getting the latest apps", BOT_W / 2, cy + 18, 0.5f, g_theme.text, ALIGN_CENTER);
+        (void)cy;
+        loading_card("Getting the latest apps", 0, 0);
     } else if (nrows == 0) {
         float y = HEADER_H + 60;
         for (int r = 0; r < 2; r++) {

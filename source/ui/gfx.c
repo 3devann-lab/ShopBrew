@@ -1,5 +1,6 @@
 #include "ui/gfx.h"
 #include "theme/theme.h"
+#include "audio/audio.h"
 
 C3D_RenderTarget* g_top_l;
 C3D_RenderTarget* g_top_r;
@@ -225,12 +226,39 @@ void draw_progress(float x, float y, float w, float h, float p, u32 bg, u32 fg) 
     if (p > 0.0f) draw_rrect(x, y, MAX(h, w * p), h, h * 0.5f, fg);
 }
 
-void draw_spinner(float cx, float cy, float r, u32 c) {
-    for (int i = 0; i < 8; i++) {
-        float a = g_time * 6.0f + i * (M_PI / 4);
-        float alpha = (float)(i + 1) / 8.0f;
-        draw_circle(cx + cosf(a) * r, cy + sinf(a) * r, r * 0.22f, color_alpha(c, alpha));
+// Stepping spinner: 12 rounded spokes, the bright head jumps one spoke per step.
+static void spinner_impl(float cx, float cy, float r, u32 c, bool sound) {
+    const int spokes = 12;
+    const float step_time = 0.085f;
+    int head = (int)(g_time / step_time) % spokes;
+    static int last_head = -1;
+    static u64 last_frame;
+    static u64 last_tick;
+    if (sound && head != last_head && last_frame != g_frame && osGetTime() - last_tick > 60) {
+        audio_play(SFX_TICK);
+        last_tick = osGetTime();
     }
+    if (sound) {
+        last_head = head;
+        last_frame = g_frame;
+    }
+    for (int i = 0; i < spokes; i++) {
+        int age = (head - i + spokes) % spokes;
+        float alpha = age == 0 ? 1.0f : MAX(0.18f, 1.0f - age * 0.11f);
+        float a = (float)i / spokes * 2.0f * (float)M_PI - (float)M_PI_2;
+        float d = r * 0.62f;
+        float px = cx + cosf(a) * d, py = cy + sinf(a) * d;
+        float dot = r * (age == 0 ? 0.24f : 0.19f);
+        draw_circle(px, py, dot, color_alpha(c, alpha));
+    }
+}
+
+void draw_spinner(float cx, float cy, float r, u32 c) {
+    spinner_impl(cx, cy, r, c, false);
+}
+
+void draw_spinner_ticking(float cx, float cy, float r, u32 c) {
+    spinner_impl(cx, cy, r, c, true);
 }
 
 void draw_check(float x, float y, float s, bool on) {
@@ -280,100 +308,147 @@ float draw_text(const char* s, float x, float y, float size, u32 color, int alig
     return w;
 }
 
+static size_t utf8_next(const char* s, size_t i) {
+    if (!s[i]) return i;
+    i++;
+    while (s[i] && ((u8)s[i] & 0xC0) == 0x80) i++;
+    return i;
+}
+
+static float prefix_width(const char* s, size_t n, float size, const char* suffix) {
+    char buf[512];
+    n = MIN(n, sizeof(buf) - 8);
+    memcpy(buf, s, n);
+    buf[n] = 0;
+    if (suffix) strcat(buf, suffix);
+    return text_width(buf, size);
+}
+
 float draw_text_clip(const char* s, float x, float y, float size, u32 color, float max_w, int align) {
     if (!s || !*s) return 0;
-    float w = text_width(s, size);
-    if (w <= max_w) return draw_text(s, x, y, size, color, align);
-    char buf[256];
-    size_t len = strlen(s);
-    if (len > sizeof(buf) - 4) len = sizeof(buf) - 4;
-    size_t lo = 0, hi = len;
-    while (lo < hi) {
-        size_t mid = (lo + hi + 1) / 2;
-        while (mid > 0 && (s[mid] & 0xC0) == 0x80) mid--;
-        memcpy(buf, s, mid);
-        strcpy(buf + mid, "\xE2\x80\xA6");
-        if (text_width(buf, size) <= max_w) lo = mid;
-        else hi = mid - 1;
-        if (mid == 0) break;
+    if (text_width(s, size) <= max_w) return draw_text(s, x, y, size, color, align);
+    // binary search over whole UTF-8 characters (byte offsets could land mid-character)
+    size_t bounds[256];
+    int nb = 0;
+    size_t i = 0;
+    while (s[i] && nb < 255 && i < 500) {
+        bounds[nb++] = i;
+        i = utf8_next(s, i);
     }
-    while (lo > 0 && (s[lo] & 0xC0) == 0x80) lo--;
-    memcpy(buf, s, lo);
-    strcpy(buf + lo, "\xE2\x80\xA6");
+    bounds[nb] = i;
+    int lo = 0, hi = nb;
+    while (lo < hi) {
+        int mid = (lo + hi + 1) / 2;
+        if (prefix_width(s, bounds[mid], size, "\xE2\x80\xA6") <= max_w) lo = mid;
+        else hi = mid - 1;
+    }
+    char buf[512];
+    size_t n = MIN(bounds[lo], sizeof(buf) - 8);
+    memcpy(buf, s, n);
+    strcpy(buf + n, "\xE2\x80\xA6");
     return draw_text(buf, x, y, size, color, align);
 }
 
-float draw_text_wrap(const char* s, float x, float y, float size, u32 color, float width, int max_lines) {
-    if (!s || !*s) return 0;
-    float line_h = text_height(size);
-    float cy = y;
+// How many bytes of p[0..seg) fit on one line: whole words where possible, otherwise as many
+// whole characters as fit (so long words and scripts without spaces still wrap). Always > 0.
+static size_t fit_line(const char* p, size_t seg, float size, float width) {
+    size_t used = 0, best = 0;
+    while (used < seg) {
+        size_t next = used;
+        while (next < seg && p[next] == ' ') next++;
+        while (next < seg && p[next] != ' ') next++;
+        if (prefix_width(p, next, size, NULL) > width) {
+            if (best > 0) return best;
+            // a single word wider than the line: break it by characters
+            size_t c = 0, fit = 0;
+            while (c < next) {
+                size_t nc = utf8_next(p, c);
+                if (nc > next) nc = next;
+                if (prefix_width(p, nc, size, NULL) > width && fit > 0) break;
+                fit = nc;
+                c = nc;
+            }
+            return fit ? fit : utf8_next(p, 0);
+        }
+        best = next;
+        used = next;
+        if (next > 480) break;
+    }
+    return best ? best : MIN(seg, utf8_next(p, 0));
+}
+
+// Splits s into lines; calls emit(line, len, user) for each. Returns the number of lines.
+static int layout_lines(const char* s, float size, float width, int max_lines, void (*emit)(const char*, size_t, bool, void*), void* user) {
     int lines = 0;
-    char line[512];
     const char* p = s;
     while (*p) {
         if (max_lines > 0 && lines >= max_lines) break;
         const char* nl = strchr(p, '\n');
         size_t seg = nl ? (size_t)(nl - p) : strlen(p);
-        size_t used = 0;
-        // greedily fit words
-        size_t best = 0;
-        while (used < seg) {
-            size_t next = used;
-            while (next < seg && p[next] == ' ') next++;
-            while (next < seg && p[next] != ' ') next++;
-            size_t n = MIN(next, sizeof(line) - 1);
-            memcpy(line, p, n);
-            line[n] = 0;
-            if (text_width(line, size) > width && best > 0) break;
-            best = n;
-            used = next;
-            if (n == sizeof(line) - 1) break;
-        }
-        if (best == 0) best = MIN(seg, (size_t)1);
-        size_t n = MIN(best, sizeof(line) - 1);
-        memcpy(line, p, n);
-        line[n] = 0;
-        bool last = max_lines > 0 && lines == max_lines - 1 && (best < seg || nl);
-        if (last) draw_text_clip(line, x, cy, size, color, width - 4, ALIGN_LEFT);
-        else draw_text(line, x, cy, size, color, ALIGN_LEFT);
+        size_t take = seg ? fit_line(p, seg, size, width) : 0;
+        bool more = take < seg || nl;
+        if (emit) emit(p, take, more && max_lines > 0 && lines == max_lines - 1, user);
         lines++;
-        cy += line_h;
-        p += best;
+        p += take;
         while (*p == ' ') p++;
-        if (best >= seg && nl) p = nl + 1;
+        if (take >= seg) {
+            if (nl) p = nl + 1;
+            else break;
+        }
     }
-    return cy - y;
+    return lines;
+}
+
+typedef struct {
+    float x, y, size, width, line_h;
+    u32 color;
+} DrawCtx;
+
+static void emit_draw(const char* line, size_t len, bool last, void* user) {
+    DrawCtx* c = user;
+    char buf[512];
+    len = MIN(len, sizeof(buf) - 1);
+    memcpy(buf, line, len);
+    buf[len] = 0;
+    if (last) draw_text_clip(buf, c->x, c->y, c->size, c->color, c->width - 4, ALIGN_LEFT);
+    else draw_text(buf, c->x, c->y, c->size, c->color, ALIGN_LEFT);
+    c->y += c->line_h;
+}
+
+float draw_text_wrap(const char* s, float x, float y, float size, u32 color, float width, int max_lines) {
+    if (!s || !*s) return 0;
+    DrawCtx c = {x, y, size, width, text_height(size), color};
+    int n = layout_lines(s, size, width, max_lines, emit_draw, &c);
+    return n * c.line_h;
 }
 
 float text_wrap_height(const char* s, float size, float width) {
     if (!s || !*s) return 0;
-    float line_h = text_height(size);
-    int lines = 0;
-    char line[512];
-    const char* p = s;
-    while (*p) {
-        const char* nl = strchr(p, '\n');
-        size_t seg = nl ? (size_t)(nl - p) : strlen(p);
-        size_t used = 0, best = 0;
-        while (used < seg) {
-            size_t next = used;
-            while (next < seg && p[next] == ' ') next++;
-            while (next < seg && p[next] != ' ') next++;
-            size_t n = MIN(next, sizeof(line) - 1);
-            memcpy(line, p, n);
-            line[n] = 0;
-            if (text_width(line, size) > width && best > 0) break;
-            best = n;
-            used = next;
-            if (n == sizeof(line) - 1) break;
-        }
-        if (best == 0) best = MIN(seg, (size_t)1);
-        lines++;
-        p += best;
-        while (*p == ' ') p++;
-        if (best >= seg && nl) p = nl + 1;
+    return layout_lines(s, size, width, 0, NULL, NULL) * text_height(size);
+}
+
+typedef struct {
+    WrappedText* wt;
+    int cap;
+} WrapCtx;
+
+static void emit_store(const char* line, size_t len, bool last, void* user) {
+    WrapCtx* c = user;
+    WrappedText* wt = c->wt;
+    if (!wt->lines) return;
+    if (wt->count == c->cap) {
+        int ncap = c->cap * 2;
+        char** n = realloc(wt->lines, ncap * sizeof(char*));
+        if (!n) return;
+        wt->lines = n;
+        c->cap = ncap;
     }
-    return lines * line_h;
+    char* l = malloc(len + 1);
+    if (!l) return;
+    memcpy(l, line, len);
+    l[len] = 0;
+    if (len && l[len - 1] == '\r') l[len - 1] = 0;
+    wt->lines[wt->count++] = l;
 }
 
 void wrap_text(WrappedText* wt, const char* s, float size, float width) {
@@ -381,45 +456,9 @@ void wrap_text(WrappedText* wt, const char* s, float size, float width) {
     wt->size = size;
     wt->line_h = text_height(size);
     if (!s) return;
-    int cap = 16;
-    wt->lines = malloc(cap * sizeof(char*));
-    char line[512];
-    const char* p = s;
-    while (*p && wt->lines) {
-        const char* nl = strchr(p, '\n');
-        size_t seg = nl ? (size_t)(nl - p) : strlen(p);
-        size_t used = 0, best = 0;
-        while (used < seg) {
-            size_t next = used;
-            while (next < seg && p[next] == ' ') next++;
-            while (next < seg && p[next] != ' ') next++;
-            size_t n = MIN(next, sizeof(line) - 1);
-            memcpy(line, p, n);
-            line[n] = 0;
-            if (text_width(line, size) > width && best > 0) break;
-            best = n;
-            used = next;
-            if (n == sizeof(line) - 1) break;
-        }
-        if (best == 0) best = MIN(seg, (size_t)1);
-        if (seg == 0) best = 0;
-        if (wt->count == cap) {
-            cap *= 2;
-            char** nlines = realloc(wt->lines, cap * sizeof(char*));
-            if (!nlines) break;
-            wt->lines = nlines;
-        }
-        char* l = malloc(best + 1);
-        if (!l) break;
-        memcpy(l, p, best);
-        l[best] = 0;
-        if (best && l[best - 1] == '\r') l[best - 1] = 0;
-        wt->lines[wt->count++] = l;
-        p += best;
-        while (*p == ' ') p++;
-        if (best >= seg && nl) p = nl + 1;
-        else if (best >= seg) break;
-    }
+    WrapCtx c = {wt, 16};
+    wt->lines = malloc(c.cap * sizeof(char*));
+    layout_lines(s, size, width, 0, emit_store, &c);
 }
 
 void wrap_free(WrappedText* wt) {
