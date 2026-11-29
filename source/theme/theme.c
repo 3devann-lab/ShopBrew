@@ -80,17 +80,15 @@ static void json_color(cJSON* root, const char* key, u32* dst) {
 
 static void find_music(const char* stem, char* out, size_t n) {
     static const char* dirs[] = {THEME_DIR, "romfs:/audio"};
-    static const char* exts[] = {"ogg", "mp3"};
     out[0] = 0;
     char p[256];
-    for (int d = 0; d < 2; d++)
-        for (int e = 0; e < 2; e++) {
-            snprintf(p, sizeof(p), "%s/%s.%s", dirs[d], stem, exts[e]);
-            if (file_exists(p)) {
-                str_copy(out, p, n);
-                return;
-            }
+    for (int d = 0; d < 2; d++) {
+        snprintf(p, sizeof(p), "%s/%s.ogg", dirs[d], stem);
+        if (file_exists(p)) {
+            str_copy(out, p, n);
+            return;
         }
+    }
 }
 
 void theme_load(void) {
@@ -113,7 +111,7 @@ void theme_load(void) {
     s_json_accent = false;
     set_accent(g_accents[CLAMP(g_settings.accent, 0, g_accent_count - 1)].color);
 
-    // music: SD theme folder first, then romfs (which may hold custom files packaged at build time)
+    // music: SD theme folder first, then the built-in tracks in romfs
     find_music("bgm", g_theme.bgm_path, sizeof(g_theme.bgm_path));
     find_music("bgm_menu", g_theme.bgm_menu_path, sizeof(g_theme.bgm_menu_path));
     find_music("loading", g_theme.loading_path, sizeof(g_theme.loading_path));

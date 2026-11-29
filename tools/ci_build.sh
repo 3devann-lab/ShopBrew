@@ -16,9 +16,9 @@ else
     CIA_MAJ=$(( MAJ > 63 ? 63 : MAJ )); CIA_MIN=$(( MIN > 63 ? 63 : MIN )); CIA_MIC=$(( MIC > 15 ? 15 : MIC ))
 fi
 
-if ! command -v oggenc >/dev/null || ! python3 -c "import venv" 2>/dev/null; then
+if ! command -v oggenc >/dev/null || ! command -v ffmpeg >/dev/null || ! python3 -c "import venv" 2>/dev/null; then
     apt-get update -qq
-    apt-get install -y -qq --no-install-recommends python3-venv vorbis-tools unzip >/dev/null
+    apt-get install -y -qq --no-install-recommends python3-venv vorbis-tools ffmpeg unzip >/dev/null
 fi
 VENV="${VENV_DIR:-$ROOT/build/venv}"
 [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"

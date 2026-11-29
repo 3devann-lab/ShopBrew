@@ -285,13 +285,80 @@ def encode_ogg(src, dst):
         sys.exit("need oggenc (vorbis-tools) or ffmpeg to encode bgm.ogg")
 
 
+# Custom recordings in assets/audio override the synthesized defaults.
+# (source mp3, output, kind) - kind "loop" trims both ends for gapless looping.
+CUSTOM = [
+    ("browsing-music.mp3", "romfs/audio/bgm.ogg", "loop"),
+    ("settings-music.mp3", "romfs/audio/bgm_menu.ogg", "loop"),
+    ("loading-tune.mp3", "romfs/audio/loading.ogg", "loop"),
+    ("loading-finished.mp3", "romfs/audio/sfx/loaded.wav", "oneshot"),
+    ("loading-wheel.mp3", "romfs/audio/sfx/wheel.wav", "loop"),
+    ("loading-wheel-finished.mp3", "romfs/audio/sfx/wheel_done.wav", "oneshot"),
+]
+
+
+def decode(path, sr=32000):
+    if not shutil.which("ffmpeg"):
+        sys.exit("ffmpeg is needed to convert " + path)
+    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", path, "-f", "f32le", "-ac", "2", "-ar", str(sr), "-"])
+    return np.frombuffer(raw, dtype="<f4").reshape(-1, 2).astype(np.float64)
+
+
+def trim(data, kind, threshold=0.002, sr=32000):
+    level = np.max(np.abs(data), axis=1)
+    loud = np.nonzero(level > threshold)[0]
+    if len(loud) == 0:
+        return data
+    start = loud[0]
+    end = loud[-1] + 1 if kind == "loop" else min(len(data), loud[-1] + 1 + int(0.05 * sr))
+    out = data[start:end].copy()
+    if kind != "loop":
+        f = min(len(out), int(0.01 * sr))
+        out[-f:] *= np.linspace(1, 0, f)[:, None]
+    return out
+
+
+def write_pcm(path, data, sr):
+    peak = np.max(np.abs(data)) or 1.0
+    if peak > 0.97:
+        data = data * (0.97 / peak)
+    pcm = (np.clip(data, -1, 1) * 32767).astype("<i2")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(data.shape[1])
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(pcm.tobytes())
+
+
+def convert_custom(build):
+    done = set()
+    for src, out, kind in CUSTOM:
+        sp = os.path.join(ROOT, "assets", "audio", src)
+        if not os.path.exists(sp):
+            continue
+        data = trim(decode(sp), kind)
+        dst = os.path.join(ROOT, out)
+        if dst.endswith(".ogg"):
+            tmp = os.path.join(build, os.path.basename(out) + ".wav")
+            write_pcm(tmp, data, 32000)
+            encode_ogg(tmp, dst)
+        else:
+            write_pcm(dst, data, 32000)
+        done.add(out)
+        print("custom audio: %s -> %s (%.2fs)" % (src, out, len(data) / 32000))
+    return done
+
+
 def main():
     build = os.path.join(ROOT, "build", "assets")
     os.makedirs(build, exist_ok=True)
     make_jingle(os.path.join(build, "jingle.wav"))
     make_sfx(os.path.join(ROOT, "romfs", "audio", "sfx"))
-    make_bgm(os.path.join(build, "bgm.wav"))
-    encode_ogg(os.path.join(build, "bgm.wav"), os.path.join(ROOT, "romfs", "audio", "bgm.ogg"))
+    custom = convert_custom(build)
+    if "romfs/audio/bgm.ogg" not in custom:
+        make_bgm(os.path.join(build, "bgm.wav"))
+        encode_ogg(os.path.join(build, "bgm.wav"), os.path.join(ROOT, "romfs", "audio", "bgm.ogg"))
     print("audio done")
 
 
