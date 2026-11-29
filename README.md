@@ -48,6 +48,19 @@ A homebrew app store **and** full title manager for the Nintendo 3DS, with a bri
 
 ## Install
 
+### Quick install with FBI
+
+<img src="docs/install-qr.png" alt="QR code for the latest ShopBrew.cia" width="240" align="right">
+
+In FBI, open **Remote Install → Scan QR Code** and scan this code. It always points to the newest release:
+`https://github.com/3devann-lab/ShopBrew/releases/latest/download/ShopBrew.cia`
+
+If FBI can't follow the link, use **Remote Install → Enter URL** with the direct link to a specific release's `ShopBrew.cia` from [Releases](https://github.com/3devann-lab/ShopBrew/releases).
+
+<br clear="right">
+
+### Manual install
+
 Download `ShopBrew.cia` (recommended: you get the 3D HOME Menu banner) or `ShopBrew.3dsx` from [Releases](https://github.com/3devann-lab/ShopBrew/releases).
 
 - **CIA**: install it with ShopBrew itself, FBI, or any CIA installer.
