@@ -10,6 +10,7 @@
 #define SFX_FIRST_CHANNEL 1
 #define SFX_CHANNELS 6
 #define LOOP_CHANNEL 7
+#define WHEEL_CHANNEL 8
 #define BGM_BUFS 4
 #define BGM_FRAMES 4096
 
@@ -22,13 +23,23 @@ typedef struct {
 
 static bool s_ok;
 static Sound s_sfx[SFX_COUNT];
-static const char* s_sfx_names[SFX_COUNT] = {"move", "click", "select", "back", "pop", "chime", "error", "toast", "block", "loading", "tick"};
+static const char* s_sfx_names[SFX_COUNT] = {"move", "click", "select", "back", "pop", "chime", "error", "toast", "block", "loading", "tick", "loaded", "wheel", "wheel_done"};
 static int s_next_sfx;
 static float s_sfx_vol = 0.8f, s_music_vol = 0.6f;
 static int s_loop_sfx = -1;
 static ndspWaveBuf s_loop_buf;
 
 static void set_music_mix(void);
+static volatile int s_track_req, s_track_cur = -1;
+static ndspWaveBuf s_wheel_buf;
+static bool s_wheel_on;
+static u64 s_wheel_ping;
+
+static const char* track_path(int t) {
+    if (t == TRACK_MENU && g_theme.bgm_menu_path[0]) return g_theme.bgm_menu_path;
+    if (t == TRACK_LOADING && g_theme.loading_path[0]) return g_theme.loading_path;
+    return g_theme.bgm_path;
+}
 
 static Thread s_bgm_thread;
 static volatile bool s_bgm_quit;
@@ -92,25 +103,41 @@ static void ndsp_callback(void* unused) {
     LightEvent_Signal(&s_bgm_event);
 }
 
-static void bgm_thread(void* arg) {
+static stb_vorbis* open_track(int t, int* ch) {
     int err = 0;
-    stb_vorbis* v = stb_vorbis_open_filename(g_theme.bgm_path, &err, NULL);
+    stb_vorbis* v = stb_vorbis_open_filename(track_path(t), &err, NULL);
     if (!v) v = stb_vorbis_open_filename("romfs:/audio/bgm.ogg", &err, NULL);
-    if (!v) return;
+    if (!v) return NULL;
     stb_vorbis_info info = stb_vorbis_get_info(v);
-    int ch = MIN(info.channels, 2);
+    *ch = MIN(info.channels, 2);
+    ndspChnWaveBufClear(BGM_CHANNEL);
     ndspChnReset(BGM_CHANNEL);
     ndspChnSetInterp(BGM_CHANNEL, NDSP_INTERP_LINEAR);
     ndspChnSetRate(BGM_CHANNEL, info.sample_rate);
-    ndspChnSetFormat(BGM_CHANNEL, ch == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
+    ndspChnSetFormat(BGM_CHANNEL, *ch == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
     set_music_mix();
+    for (int i = 0; i < BGM_BUFS; i++) s_wbuf[i].status = NDSP_WBUF_DONE;
+    return v;
+}
 
+static void bgm_thread(void* arg) {
     memset(s_wbuf, 0, sizeof(s_wbuf));
-    for (int i = 0; i < BGM_BUFS; i++) {
-        s_wbuf[i].data_pcm16 = s_bgm_mem + i * BGM_FRAMES * 2;
-        s_wbuf[i].status = NDSP_WBUF_DONE;
-    }
+    for (int i = 0; i < BGM_BUFS; i++) s_wbuf[i].data_pcm16 = s_bgm_mem + i * BGM_FRAMES * 2;
+    int ch = 2;
+    s_track_cur = s_track_req;
+    stb_vorbis* v = open_track(s_track_cur, &ch);
+    if (!v) return;
     while (!s_bgm_quit) {
+        if (s_track_req != s_track_cur) {
+            int want = s_track_req;
+            bool same_file = !strcmp(track_path(want), track_path(s_track_cur));
+            s_track_cur = want;
+            if (!same_file) {
+                stb_vorbis_close(v);
+                v = open_track(want, &ch);
+                if (!v) return;
+            }
+        }
         bool queued = false;
         for (int i = 0; i < BGM_BUFS; i++) {
             if (s_wbuf[i].status != NDSP_WBUF_DONE) continue;
@@ -131,10 +158,54 @@ static void bgm_thread(void* arg) {
             ndspChnWaveBufAdd(BGM_CHANNEL, &s_wbuf[i]);
             queued = true;
         }
-        if (!queued) LightEvent_WaitTimeout(&s_bgm_event, 100000000LL);
+        if (!queued) LightEvent_WaitTimeout(&s_bgm_event, 50000000LL);
     }
     ndspChnWaveBufClear(BGM_CHANNEL);
     stb_vorbis_close(v);
+}
+
+void audio_set_track(MusicTrack t) {
+    if (s_track_req == (int)t) return;
+    s_track_req = t;
+    LightEvent_Signal(&s_bgm_event);
+}
+
+bool audio_has_track(MusicTrack t) {
+    return t == TRACK_SHOP || (t == TRACK_MENU && g_theme.bgm_menu_path[0]) || (t == TRACK_LOADING && g_theme.loading_path[0]);
+}
+
+bool audio_has_sfx(Sfx s) {
+    return s_ok && s >= 0 && s < SFX_COUNT && s_sfx[s].data;
+}
+
+void audio_wheel_ping(void) {
+    s_wheel_ping = osGetTime();
+}
+
+void audio_update(void) {
+    if (!s_ok || !s_sfx[SFX_WHEEL].data) return;
+    bool want = osGetTime() - s_wheel_ping < 150;
+    if (want && !s_wheel_on) {
+        Sound* w = &s_sfx[SFX_WHEEL];
+        ndspChnWaveBufClear(WHEEL_CHANNEL);
+        ndspChnReset(WHEEL_CHANNEL);
+        ndspChnSetInterp(WHEEL_CHANNEL, NDSP_INTERP_LINEAR);
+        ndspChnSetRate(WHEEL_CHANNEL, w->rate);
+        ndspChnSetFormat(WHEEL_CHANNEL, w->channels == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
+        float mix[12] = {0};
+        mix[0] = mix[1] = s_sfx_vol;
+        ndspChnSetMix(WHEEL_CHANNEL, mix);
+        memset(&s_wheel_buf, 0, sizeof(s_wheel_buf));
+        s_wheel_buf.data_pcm16 = w->data;
+        s_wheel_buf.nsamples = w->frames;
+        s_wheel_buf.looping = true;
+        ndspChnWaveBufAdd(WHEEL_CHANNEL, &s_wheel_buf);
+        s_wheel_on = true;
+    } else if (!want && s_wheel_on) {
+        ndspChnWaveBufClear(WHEEL_CHANNEL);
+        s_wheel_on = false;
+        audio_play(SFX_WHEEL_DONE);
+    }
 }
 
 static void start_bgm(void) {
@@ -178,6 +249,10 @@ void audio_exit(void) {
 void audio_reload(void) {
     if (!s_ok) return;
     if (s_loop_sfx >= 0) audio_loop((Sfx)s_loop_sfx, false);
+    if (s_wheel_on) {
+        ndspChnWaveBufClear(WHEEL_CHANNEL);
+        s_wheel_on = false;
+    }
     stop_bgm();
     load_sfx();
     start_bgm();

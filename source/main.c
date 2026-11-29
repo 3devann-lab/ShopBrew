@@ -109,7 +109,21 @@ int main(int argc, char** argv) {
         input_update();
         jobs_poll();
         store_tick();
-        audio_loop(SFX_LOADING, store_loading() && g_catalog.count == 0);
+        {
+            // music follows what's on screen: loading tune while the shop loads, menu music in Settings
+            static bool was_loading;
+            bool loading = store_loading() && g_catalog.count == 0;
+            Screen* top = screen_top();
+            bool menu = top && top->title && (!strcmp(top->title, "Settings") || !strcmp(top->title, "Repositories"));
+            if (loading && audio_has_track(TRACK_LOADING)) audio_set_track(TRACK_LOADING);
+            else if (menu && audio_has_track(TRACK_MENU)) audio_set_track(TRACK_MENU);
+            else audio_set_track(TRACK_SHOP);
+            audio_loop(SFX_LOADING, loading && !audio_has_track(TRACK_LOADING));
+            bool busy = store_loading();
+            if (was_loading && !busy && g_catalog.count) audio_play(SFX_LOADED);
+            was_loading = busy;
+            audio_update();
+        }
         gfx_begin_frame();
 
         dialog_update();

@@ -11,7 +11,9 @@ typedef struct {
     u32 good, warn, bad;
     u32 shadow;
     float radius;
-    char bgm_path[256];
+    char bgm_path[256];       // music while browsing apps
+    char bgm_menu_path[256];  // music in settings/tools ('' = same as bgm)
+    char loading_path[256];   // music while the shop loads ('' = loading.wav loop)
     char sfx_dir[256];
 } Theme;
 

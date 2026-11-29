@@ -234,7 +234,9 @@ static void spinner_impl(float cx, float cy, float r, u32 c, bool sound) {
     static int last_head = -1;
     static u64 last_frame;
     static u64 last_tick;
-    if (sound && head != last_head && last_frame != g_frame && osGetTime() - last_tick > 60) {
+    if (sound && audio_has_sfx(SFX_WHEEL)) {
+        audio_wheel_ping();  // looping wheel sound instead of per-step ticks
+    } else if (sound && head != last_head && last_frame != g_frame && osGetTime() - last_tick > 60) {
         audio_play(SFX_TICK);
         last_tick = osGetTime();
     }
