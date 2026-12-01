@@ -26,8 +26,9 @@ void loading_card(const char* label, int done, int total);
 bool button(float x, float y, float w, float h, const char* label, int icon, u32 bg, u32 fg);
 bool icon_button(float cx, float cy, float r, int icon, u32 bg, u32 fg);
 
-// Segmented tabs; L/R also switch. Returns true if the selection changed.
-bool tabs(float x, float y, float w, const char* const* labels, int count, int* sel);
+// Segmented tabs: input (taps, L/R) during update, drawing during draw.
+bool tabs_input(float x, float y, float w, int count, int* sel);
+void tabs_draw(float x, float y, float w, const char* const* labels, int count, int sel);
 
 // ---------------------------------------------------------------- list view
 typedef struct {
@@ -59,6 +60,8 @@ struct ListView {
     Pop pop;
     int pop_index;
     bool focus;
+    bool page_keys;        // Left/Right jump a page (off where Left/Right adjust values)
+    bool allow_multi;      // SELECT toggles multi-select (only lists with batch actions)
     const char* empty_text;
 };
 

@@ -142,18 +142,10 @@ bool button(float x, float y, float w, float h, const char* label, int icon, u32
     return false;
 }
 
-bool tabs(float x, float y, float w, const char* const* labels, int count, int* sel) {
+bool tabs_input(float x, float y, float w, int count, int* sel) {
     bool changed = false;
     float tw = w / count;
-    draw_rrect(x, y, w, 24, 12, g_theme.bg_stripe);
-    static float anim_x = -1;
-    float target = x + *sel * tw;
-    if (anim_x < 0 || fabsf(anim_x - target) > w) anim_x = target;
-    anim_x = approach(anim_x, target, 18.0f, g_dt);
-    draw_rrect(anim_x + 2, y + 2, tw - 4, 20, 10, g_theme.card);
     for (int i = 0; i < count; i++) {
-        u32 c = i == *sel ? g_theme.accent : g_theme.text_dim;
-        draw_text_clip(labels[i], x + i * tw + tw / 2, y + 4, 0.44f, c, tw - 8, ALIGN_CENTER);
         if (tap_inside(x + i * tw, y, tw, 24) && *sel != i) {
             *sel = i;
             changed = true;
@@ -170,6 +162,20 @@ bool tabs(float x, float y, float w, const char* const* labels, int count, int* 
     return changed;
 }
 
+void tabs_draw(float x, float y, float w, const char* const* labels, int count, int sel) {
+    float tw = w / count;
+    draw_rrect(x, y, w, 24, 12, g_theme.bg_stripe);
+    static float anim_x = -1;
+    float target = x + sel * tw;
+    if (anim_x < 0 || fabsf(anim_x - target) > w) anim_x = target;
+    anim_x = approach(anim_x, target, 18.0f, g_dt);
+    draw_rrect(anim_x + 2, y + 2, tw - 4, 20, 10, g_theme.card);
+    for (int i = 0; i < count; i++) {
+        u32 c = i == sel ? g_theme.accent : g_theme.text_dim;
+        draw_text_clip(labels[i], x + i * tw + tw / 2, y + 4, 0.44f, c, tw - 8, ALIGN_CENTER);
+    }
+}
+
 // ---------------------------------------------------------------- list view
 
 void listview_init(ListView* lv, float y, float h, float row_h, ListGetFn get, void* user) {
@@ -180,6 +186,7 @@ void listview_init(ListView* lv, float y, float h, float row_h, ListGetFn get, v
     lv->get = get;
     lv->user = user;
     lv->focus = true;
+    lv->page_keys = true;
     lv->pop_index = -1;
     lv->empty_text = "Nothing here yet";
 }
@@ -223,14 +230,14 @@ int listview_update(ListView* lv) {
     int old = lv->sel;
     if (g_in.repeat & KEY_DOWN) lv->sel = MIN(lv->count - 1, lv->sel + 1);
     if (g_in.repeat & KEY_UP) lv->sel = MAX(0, lv->sel - 1);
-    if (g_in.repeat & KEY_RIGHT) lv->sel = MIN(lv->count - 1, lv->sel + (int)(lv->h / lv->row_h));
-    if (g_in.repeat & KEY_LEFT) lv->sel = MAX(0, lv->sel - (int)(lv->h / lv->row_h));
+    if (lv->page_keys && (g_in.repeat & KEY_RIGHT)) lv->sel = MIN(lv->count - 1, lv->sel + (int)(lv->h / lv->row_h));
+    if (lv->page_keys && (g_in.repeat & KEY_LEFT)) lv->sel = MAX(0, lv->sel - (int)(lv->h / lv->row_h));
     if (old != lv->sel) {
         audio_play(SFX_MOVE);
         scroller_ensure_visible(&lv->sc, lv->sel * lv->row_h, (lv->sel + 1) * lv->row_h + 8, lv->h);
     }
 
-    if (g_in.down & KEY_SELECT) {
+    if (lv->allow_multi && (g_in.down & KEY_SELECT)) {
         lv->multi = !lv->multi;
         if (!lv->multi) listview_mark_all(lv, false);
         audio_play(SFX_CLICK);

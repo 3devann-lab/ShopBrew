@@ -74,7 +74,7 @@ static void update(Screen* sc) {
         return;
     }
     if (s->gen != store_generation()) apply(s);
-    if (tabs(8, HEADER_H + 6, BOT_W - 16, s_filters, 5, &s->filter)) apply(s);
+    if (tabs_input(8, HEADER_H + 6, BOT_W - 16, 5, &s->filter)) apply(s);
     int act = listview_update(&s->lv);
     if (act >= 0) screen_push(detail_screen_new(s->results[act]));
 }
@@ -115,8 +115,7 @@ static void draw_bottom(Screen* sc) {
     bg_bottom_draw();
     listview_draw(&s->lv);
     draw_rect(0, HEADER_H, BOT_W, 34, g_theme.bg_bottom);
-    int f = s->filter;
-    tabs(8, HEADER_H + 6, BOT_W - 16, s_filters, 5, &f);
+    tabs_draw(8, HEADER_H + 6, BOT_W - 16, s_filters, 5, s->filter);
     header_bar(s->query[0] ? s->query : "Search", true);
 }
 

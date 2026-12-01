@@ -490,6 +490,7 @@ static Screen* make(Kind k) {
     s->kind = k;
     s->token = alive_register();
     listview_init(&s->lv, HEADER_H + 2, SCR_H - HEADER_H - FOOT - 2, 46, row, s);
+    s->lv.allow_multi = true;
     s->lv.empty_text = k == K_PENDING ? "No pending titles - all clean!" : "Nothing found";
     sc->update = update;
     sc->draw_top = draw_top;

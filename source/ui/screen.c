@@ -67,6 +67,22 @@ void screen_pop(void) {
     if (top->resume) top->resume(top);
 }
 
+bool screen_return_to(const char* title) {
+    int i = s_count - 1;
+    while (i >= 0 && !(s_stack[i]->title && !strcmp(s_stack[i]->title, title))) i--;
+    if (i < 0) return false;
+    if (i == s_count - 1) return true;  // already there
+    // drop the screens in between, then animate the last pop
+    while (s_count - 1 > i + 1) {
+        Screen* mid = s_stack[s_count - 2];
+        s_stack[s_count - 2] = s_stack[s_count - 1];
+        s_count--;
+        destroy(mid);
+    }
+    screen_pop();
+    return true;
+}
+
 void screen_pop_to_root(void) {
     while (s_count > 2) destroy(s_stack[--s_count]);
     screen_pop();
