@@ -259,7 +259,7 @@ static void on_button(Detail* d) {
     StoreEntry* e = entry(d);
     if (!e || !e->download_count) return;
     if (d->have_dl && (d->dl.state == DLS_RUNNING || d->dl.state == DLS_QUEUED)) {
-        screen_push(downloads_screen_new());
+        nav_handle(HDR_DOWNLOADS);
         return;
     }
     if (d->have_dl && d->dl.state == DLS_PAUSED) {

@@ -200,6 +200,7 @@ Screen* settings_screen_new(void) {
     Settings_* s = sc->data;
     listview_init(&s->lv, HEADER_H + 2, SCR_H - HEADER_H - 2, 38, row, s);
     listview_set_count(&s->lv, S_COUNT);
+    s->lv.page_keys = false;  // Left/Right change values here
     sc->update = update;
     sc->draw_top = draw_top;
     sc->draw_bottom = draw_bottom;

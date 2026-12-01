@@ -17,6 +17,8 @@ Screen* screen_new(const char* title, size_t data_size);
 void screen_push(Screen* s);
 void screen_pop(void);
 void screen_pop_to_root(void);
+// If a screen with this title is open, go back to it (no-op if it's on top). False if none.
+bool screen_return_to(const char* title);
 Screen* screen_top(void);
 int screen_depth(void);
 bool screen_transitioning(void);

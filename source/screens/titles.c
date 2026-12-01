@@ -422,7 +422,7 @@ static const char* const s_sorts[] = {"Name", "Title ID", "Size"};
 
 static void update(Screen* s) {
     Titles* t = s->data;
-    if (tabs(8, HEADER_H + 6, BOT_W - 16, s_sorts, 3, &t->sort)) rebuild(t);
+    if (tabs_input(8, HEADER_H + 6, BOT_W - 16, 3, &t->sort)) rebuild(t);
     if (t->loading) return;
     int a = listview_update(&t->lv);
     if (a >= 0) open_menu(t);
@@ -480,8 +480,7 @@ static void draw_bottom(Screen* s) {
     if (t->loading && !t->all_count) loading_card("Reading installed titles", t->job ? t->job->done : 0, t->job ? t->job->total : 0);
     else listview_draw(&t->lv);
     draw_rect(0, HEADER_H, BOT_W, 34, g_theme.bg_bottom);
-    int sort = t->sort;
-    tabs(8, HEADER_H + 6, BOT_W - 16, s_sorts, 3, &sort);
+    tabs_draw(8, HEADER_H + 6, BOT_W - 16, s_sorts, 3, t->sort);
     header_bar("Titles", true);
 }
 

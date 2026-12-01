@@ -74,13 +74,13 @@ Some title-manager features (NAND access, system saves, secure values) need the 
 | Input | Action |
 |---|---|
 | Touch | Everything: tap tiles and buttons, swipe rows and lists (inertial scrolling) |
-| D-Pad / Circle Pad | Move the selection |
+| D-Pad / Circle Pad | Move the selection (Left/Right change values in Settings) |
 | A | Select / open |
 | B | Back |
 | L / R | Switch category or tab (L: clear finished / select all, R: actions on some screens) |
 | X | Search (filter on the Titles screen) |
 | Y | Downloads |
-| SELECT | Multi-select mode in lists |
+| SELECT | Multi-select mode in lists with batch actions (Files, Tickets, Pending titles, Ext/System save data) |
 | START | Settings |
 
 ## Themes

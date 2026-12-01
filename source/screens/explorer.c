@@ -829,6 +829,7 @@ static Screen* browser_new(const char* root, const char* title, bool writable, b
     b->token = alive_register();
     listview_init(&b->lv, HEADER_H + 2, SCR_H - HEADER_H - FOOT - 2, 42, row, b);
     b->lv.empty_text = "This folder is empty";
+    b->lv.allow_multi = true;
     s->update = b_update;
     s->draw_top = b_draw_top;
     s->draw_bottom = b_draw_bottom;

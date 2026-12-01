@@ -9,16 +9,16 @@ void nav_handle(int action) {
             screen_pop();
             break;
         case HDR_SEARCH:
-            screen_push(search_screen_new());
+            if (!screen_return_to("Search")) screen_push(search_screen_new());
             break;
         case HDR_DOWNLOADS:
-            screen_push(downloads_screen_new());
+            if (!screen_return_to("Downloads")) screen_push(downloads_screen_new());
             break;
         case HDR_MANAGE:
-            screen_push(manage_screen_new());
+            if (!screen_return_to("Manage")) screen_push(manage_screen_new());
             break;
         case HDR_SETTINGS:
-            screen_push(settings_screen_new());
+            if (!screen_return_to("Settings")) screen_push(settings_screen_new());
             break;
     }
 }
